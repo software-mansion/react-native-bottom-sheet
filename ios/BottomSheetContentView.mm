@@ -105,6 +105,36 @@
   _impl.modal = modal;
 }
 
+- (BOOL)windowOverlay
+{
+  return _impl.windowOverlay;
+}
+
+- (void)setWindowOverlay:(BOOL)windowOverlay
+{
+  _impl.windowOverlay = windowOverlay;
+}
+
+- (BOOL)stacked
+{
+  return _impl.stacked;
+}
+
+- (void)setStacked:(BOOL)stacked
+{
+  _impl.stacked = stacked;
+}
+
+- (NSInteger)openOrder
+{
+  return _impl.openOrder;
+}
+
+- (void)setOpenOrder:(NSInteger)openOrder
+{
+  _impl.openOrder = openOrder;
+}
+
 - (void)setDetents:(NSArray<NSDictionary *> *)raw
 {
   [_impl setDetents:raw];

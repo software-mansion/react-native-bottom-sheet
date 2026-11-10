@@ -9,6 +9,7 @@ export type CaseKey =
   | 'lazy-mounted-modal'
   | 'window-overlay-modal'
   | 'window-overlay-nested'
+  | 'stacked-sheets'
   | 'window-overlay-full-height-list'
   | 'window-overlay-keyboard-input'
   | 'close-request'
@@ -95,6 +96,11 @@ export const DEMO_CASES: DemoCase[] = [
     key: 'window-overlay-nested',
     title: 'Window overlay nested mount',
     href: '/window-overlay-nested',
+  },
+  {
+    key: 'stacked-sheets',
+    title: 'Stacked sheets',
+    href: '/stacked-sheets',
   },
   {
     key: 'window-overlay-full-height-list',
