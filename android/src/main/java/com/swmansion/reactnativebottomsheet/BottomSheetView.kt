@@ -204,7 +204,7 @@ class BottomSheetView(context: Context) : ReactViewGroup(context), LifecycleEven
   fun setWindowOverlay(value: Boolean) {
     if (value == windowOverlay) return
     windowOverlay = value
-    host.windowOverlay = value
+    host.setWindowOverlay(value)
     if (value) {
       portalCloseRequestController.clear()
       presentOverlay()
@@ -223,7 +223,7 @@ class BottomSheetView(context: Context) : ReactViewGroup(context), LifecycleEven
     if (value == openOrder) return
     val didOpen = value > openOrder
     openOrder = value
-    host.openOrder = value
+    host.setOpenOrder(value)
     portalCloseRequestController.onOpenOrderChanged()
     if (didOpen) bringOverlayToFront()
   }
