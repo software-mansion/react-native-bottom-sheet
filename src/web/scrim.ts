@@ -20,6 +20,8 @@ export type ScrimHost = {
   readonly isPanning: boolean;
   readonly reanchorScrimOpacity: number | null;
   readonly targetIndex: number;
+  /** How much of the scrim is painted, while it still takes presses. */
+  readonly scrimPaint: number;
   readonly detents: ResolvedDetent[];
   readonly hostHeight: number;
   /** Whether a scrim press would ask the sheet to close. */
@@ -52,7 +54,7 @@ export const applyScrim = (host: ScrimHost, position: number) => {
     }
   }
   const isVisible = opacity > 0.001;
-  scrim.style.opacity = String(isVisible ? opacity : 0);
+  scrim.style.opacity = String(isVisible ? opacity * host.scrimPaint : 0);
   scrim.style.visibility = isVisible ? 'visible' : 'hidden';
   scrim.style.pointerEvents = isVisible ? 'auto' : 'none';
   applyScrimDismiss(host, position);

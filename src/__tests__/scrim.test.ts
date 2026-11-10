@@ -57,6 +57,7 @@ const makeHost = (options: {
     hasLaidOut: true,
     isPanning: false,
     reanchorScrimOpacity: options.reanchorScrimOpacity ?? null,
+    scrimPaint: 1,
     targetIndex: options.targetIndex,
     detents: built.map((d) => d.resolved),
     hostHeight: 900,

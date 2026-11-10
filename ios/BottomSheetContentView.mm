@@ -105,11 +105,6 @@
   _impl.modal = modal;
 }
 
-- (BOOL)windowOverlay
-{
-  return _impl.windowOverlay;
-}
-
 - (void)setWindowOverlay:(BOOL)windowOverlay
 {
   _impl.windowOverlay = windowOverlay;
@@ -123,11 +118,6 @@
 - (void)setStacked:(BOOL)stacked
 {
   _impl.stacked = stacked;
-}
-
-- (NSInteger)openOrder
-{
-  return _impl.openOrder;
 }
 
 - (void)setOpenOrder:(NSInteger)openOrder
