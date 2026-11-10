@@ -134,6 +134,7 @@ describe('web placement', () => {
     const detentsHost = {
       elements: { host: { clientWidth: 1000 } } as never,
       rawDetents: detents,
+      config: null,
       hostHeight: 900,
       statusBarOverlap: 0,
       widestCardInsets: noInsets,
@@ -160,6 +161,7 @@ describe('web placement', () => {
     const detentsHost = {
       elements: { host: { clientWidth: 1000 } } as never,
       rawDetents: detents,
+      config: null,
       hostHeight: 900,
       statusBarOverlap: 0,
       widestCardInsets: noInsets,
@@ -186,6 +188,7 @@ describe('web placement', () => {
     const detentsHost = {
       elements: { host: { clientWidth: 1000 } } as never,
       rawDetents: detents,
+      config: null,
       hostHeight: 900,
       statusBarOverlap: 0,
       widestCardInsets: noInsets,

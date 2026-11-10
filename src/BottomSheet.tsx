@@ -161,8 +161,9 @@ export interface BottomSheetProps {
   /**
    * The minimum space between the card’s top and the host’s top, in points,
    * at every detent. Defaults to the part of the status bar that overlaps the
-   * host, so the card stops below it; pass a lower value, or `0`, to go under
-   * the status bar.
+   * host, so the card stops below it (a `stacked` modal sheet's card stops 10
+   * points lower still); pass a lower value, or `0`, to go under the status
+   * bar.
    *
    * @default The part of the status bar that overlaps the host.
    */
@@ -292,6 +293,8 @@ type ModalOnlyBottomSheetProps = {
    * instead of the `BottomSheetProvider` portal.
    */
   windowOverlay?: boolean;
+  /** Internal flag used by `ModalBottomSheet`. */
+  stacked?: boolean;
   /** Scrim color used by `ModalBottomSheet`. */
   scrimColor?: ColorValue;
   /** Scrim dismiss-control label used by `ModalBottomSheet`. */
@@ -330,6 +333,7 @@ export const BottomSheet = (props: BottomSheetProps) => {
     wrapNativeView,
     modal = false,
     windowOverlay = false,
+    stacked = false,
     scrollCoordination,
     scrimColor,
     scrimAccessibilityLabel,
@@ -515,6 +519,7 @@ export const BottomSheet = (props: BottomSheetProps) => {
           modal={modal}
           windowOverlay={usesWindowOverlay}
           openOrder={openOrder}
+          stacked={modal && stacked}
           hasCloseRequestHandler={hasCloseRequestHandler}
           scrollExpandCoordination={
             SCROLL_COORDINATION_LEVEL[resolvedExpandCoordination]
