@@ -43,6 +43,9 @@ export interface NativeProps extends ViewProps {
   // opens). A higher value raises a window-overlay sheet above the others and
   // ranks it first for Android portal close requests.
   openOrder?: CodegenTypes.Int32;
+  // Whether this modal sheet pushes back the open modal sheet directly beneath
+  // it, as native iOS sheets do.
+  stacked?: boolean;
   // Signal that JS supplied `onCloseRequest`. Native event-handler presence is
   // not otherwise observable, so the hosts use this to decide whether a close
   // request is reported or snaps the sheet to its closed detent.

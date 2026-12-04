@@ -149,8 +149,14 @@ using namespace facebook::react;
   // `prepareForRecycle`, so it diffs correctly across recycling.
   if (newViewProps.windowOverlay != _windowOverlay) {
     _windowOverlay = newViewProps.windowOverlay;
+    [_sheetView setWindowOverlay:_windowOverlay];
     [self updateOverlayPresentation];
     [self updatePortalHost];
+  }
+
+  // Compared against native state, which recycling resets.
+  if (newViewProps.stacked != _sheetView.stacked) {
+    _sheetView.stacked = newViewProps.stacked;
   }
 
   // Diffed against the ivar for the same reason. A window-overlay sheet that
@@ -158,6 +164,7 @@ using namespace facebook::react;
   if (newViewProps.openOrder != _openOrder) {
     BOOL didOpen = newViewProps.openOrder > _openOrder;
     _openOrder = newViewProps.openOrder;
+    [_sheetView setOpenOrder:_openOrder];
     if (didOpen) {
       [self bringOverlayToFront];
     }
@@ -574,6 +581,9 @@ using namespace facebook::react;
   // reused instance starts from the default presentation.
   _windowOverlay = NO;
   _openOrder = 0;
+  [_sheetView setWindowOverlay:NO];
+  [_sheetView setOpenOrder:0];
+  _sheetView.stacked = NO;
   [self restoreInlinePresentation];
   [_portalHost setSheet:self isModal:NO];
   _portalHost = nil;
