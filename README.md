@@ -1,6 +1,8 @@
 # React Native Bottom Sheet
 
-![](https://img.shields.io/npm/v/@swmansion/react-native-bottom-sheet)
+[![npm version](https://img.shields.io/npm/v/@swmansion/react-native-bottom-sheet)](https://www.npmjs.com/package/@swmansion/react-native-bottom-sheet)
+[![npm downloads](https://img.shields.io/npm/dm/@swmansion/react-native-bottom-sheet)](https://www.npmjs.com/package/@swmansion/react-native-bottom-sheet)
+[![CI](https://github.com/software-mansion/react-native-bottom-sheet/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/software-mansion/react-native-bottom-sheet/actions/workflows/check.yml)
 
 ![](cover.png)
 
