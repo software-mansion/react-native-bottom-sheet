@@ -14,12 +14,16 @@ mock.module('react-native', () => ({
 let normalizeDetents: typeof import('../bottomSheetUtils').normalizeDetents;
 let cardSpan: typeof import('../web/detents').cardSpan;
 let contentScale: typeof import('../web/detents').contentScale;
+let surfaceOverflow: typeof import('../web/detents').surfaceOverflow;
 let resolvePlacement: typeof import('../cardPlacement').resolvePlacement;
+let OVERDRAG_LIMIT: typeof import('../web/dom').OVERDRAG_LIMIT;
 
 beforeAll(async () => {
   ({ normalizeDetents } = await import('../bottomSheetUtils'));
-  ({ cardSpan, contentScale } = await import('../web/detents'));
+  ({ cardSpan, contentScale, surfaceOverflow } =
+    await import('../web/detents'));
   ({ resolvePlacement } = await import('../cardPlacement'));
+  ({ OVERDRAG_LIMIT } = await import('../web/dom'));
 });
 
 describe('normalizeDetents', () => {
@@ -112,6 +116,86 @@ describe('web placement', () => {
     expect(contentScale(host(0.5), noInsets)).toBe(1);
     expect(contentScale(host(0.5), { insetLeft: 100, insetRight: 100 })).toBe(
       0.5
+    );
+  });
+
+  test('budgets surfaceOverflow for overdrag on a narrow tallest detent', () => {
+    const detents = normalizeDetents(
+      [
+        0,
+        { value: 200, insets: { left: 0, right: 0 } },
+        { value: 700, insets: { left: 100, right: 100 } },
+      ],
+      0,
+      { maxWidth: 0, placementBias: 0.5 },
+      false,
+      false
+    );
+    const detentsHost = {
+      elements: { host: { clientWidth: 1000 } } as never,
+      rawDetents: detents,
+      hostHeight: 900,
+      statusBarOverlap: 0,
+      widestCardInsets: noInsets,
+      lastReportedError: null,
+      emit: () => {},
+    };
+    const scale = 800 / 1000;
+    const expected = (700 + OVERDRAG_LIMIT) / scale - 900;
+    expect(surfaceOverflow(detentsHost, 0)).toBeCloseTo(expected, 6);
+  });
+
+  test('caps surfaceOverflow overdrag headroom by room above detent and bottom inset', () => {
+    const detents = normalizeDetents(
+      [
+        0,
+        { value: 200, insets: { left: 0, right: 0 } },
+        { value: 820, insets: { left: 100, right: 100, bottom: 40 } },
+      ],
+      0,
+      { maxWidth: 0, placementBias: 0.5 },
+      false,
+      false
+    );
+    const detentsHost = {
+      elements: { host: { clientWidth: 1000 } } as never,
+      rawDetents: detents,
+      hostHeight: 900,
+      statusBarOverlap: 0,
+      widestCardInsets: noInsets,
+      lastReportedError: null,
+      emit: () => {},
+    };
+    const scale = 800 / 1000;
+    // room = 900 - 820 - 40 = 40 < OVERDRAG_LIMIT, so max card height is 860.
+    expect(surfaceOverflow(detentsHost, 0)).toBeCloseTo(860 / scale - 900, 6);
+  });
+
+  test('budgets surfaceOverflow for overdrag on a narrow largest draggable detent below a programmatic detent', () => {
+    const detents = normalizeDetents(
+      [
+        0,
+        { value: 700, insets: { left: 100, right: 100 } },
+        { value: 900, programmatic: true, insets: { left: 0, right: 0 } },
+      ],
+      0,
+      { maxWidth: 0, placementBias: 0.5 },
+      false,
+      false
+    );
+    const detentsHost = {
+      elements: { host: { clientWidth: 1000 } } as never,
+      rawDetents: detents,
+      hostHeight: 900,
+      statusBarOverlap: 0,
+      widestCardInsets: noInsets,
+      lastReportedError: null,
+      emit: () => {},
+    };
+    const scale = 800 / 1000;
+    expect(surfaceOverflow(detentsHost, 0)).toBeCloseTo(
+      (700 + OVERDRAG_LIMIT) / scale - 900,
+      6
     );
   });
 });

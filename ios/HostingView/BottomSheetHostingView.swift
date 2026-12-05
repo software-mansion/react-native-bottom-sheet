@@ -653,6 +653,7 @@ public final class BottomSheetHostingView: UIView {
     pendingSnapRequest = nil
     hasLaidOut = false
     isPanning = false
+    panOverdrag = 0
     panStartingIndex = nil
     activeDragRange = nil
     activeDragDetentSpecs = nil

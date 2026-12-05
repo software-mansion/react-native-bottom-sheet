@@ -32,6 +32,21 @@ export const rubberBand = (over: number, limit: number) =>
     ? (1 - 1 / ((over * RUBBER_BAND_COEFFICIENT) / limit + 1)) * limit
     : 0;
 
+// The un-banded drag distance that produces `lift` under `rubberBand`.
+export const inverseRubberBand = (lift: number, limit: number) => {
+  if (lift <= 0 || limit <= 0) return 0;
+  const clamped = Math.min(lift, limit * 0.999);
+  return (clamped * limit) / (RUBBER_BAND_COEFFICIENT * (limit - clamped));
+};
+
+// Derivative of `rubberBand` at a given `lift`: scales pointer velocity to the
+// sheet's on-screen velocity while overdragged.
+export const rubberBandSlope = (lift: number, limit: number) => {
+  if (limit <= 0) return 0;
+  const remaining = Math.max(0, 1 - lift / limit);
+  return RUBBER_BAND_COEFFICIENT * remaining * remaining;
+};
+
 // Presses on a scrollbar drag it rather than the sheet.
 export const isScrollbarHit = (event: PointerEvent) => {
   const target = event.target;

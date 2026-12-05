@@ -147,6 +147,54 @@ class BottomSheetHostViewContentRegionTest {
   }
 
   @Test
+  fun `the surface budgets for overdrag on a narrow tallest detent`() {
+    withSheet(narrowTallest("percentage", 0.9)) { sheet ->
+      val d = sheet.density
+      val scale = (WIDTH_PX / d - 2 * NARROW_SIDE) / (WIDTH_PX / d - 2 * WIDE_SIDE)
+      val expectedHeight = HEIGHT_PX / d * 0.9 + 110.0
+      assertEquals(expectedHeight / scale - HEIGHT_PX / d, publishedSurfaceOverflow(sheet), 0.001)
+    }
+  }
+
+  @Test
+  fun `the surface caps overdrag overflow by the room above a narrow tallest detent`() {
+    withSheet(narrowTallest("percentage", 0.98)) { sheet ->
+      val d = sheet.density
+      val scale = (WIDTH_PX / d - 2 * NARROW_SIDE) / (WIDTH_PX / d - 2 * WIDE_SIDE)
+      // 2% of 1920 = 38.4 dp < 110 dp, so headroom caps at the host height.
+      assertEquals(HEIGHT_PX / d / scale - HEIGHT_PX / d, publishedSurfaceOverflow(sheet), 0.001)
+    }
+  }
+
+  @Test
+  fun `the surface budgets overdrag on a narrow largest draggable detent below a programmatic detent`() {
+    val detents =
+      listOf(
+        points(0.0),
+        mapOf(
+          "value" to 0.9,
+          "kind" to "percentage",
+          "insetLeft" to NARROW_SIDE,
+          "insetRight" to NARROW_SIDE,
+        ),
+        mapOf(
+          "value" to 1.0,
+          "kind" to "percentage",
+          "programmatic" to true,
+          "insetLeft" to WIDE_SIDE,
+          "insetRight" to WIDE_SIDE,
+          "widestCard" to true,
+        ),
+      )
+    withSheet(detents) { sheet ->
+      val d = sheet.density
+      val scale = (WIDTH_PX / d - 2 * NARROW_SIDE) / (WIDTH_PX / d - 2 * WIDE_SIDE)
+      val expectedHeight = HEIGHT_PX / d * 0.9 + 110.0
+      assertEquals(expectedHeight / scale - HEIGHT_PX / d, publishedSurfaceOverflow(sheet), 0.001)
+    }
+  }
+
+  @Test
   fun `the surface reaches the bottom of a narrow card below the tallest detent`() {
     val detents =
       listOf(

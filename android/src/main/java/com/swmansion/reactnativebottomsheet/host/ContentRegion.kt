@@ -111,10 +111,21 @@ internal class ContentRegion(
   // tall is just clipped.
   private fun surfaceOverflowPx(): Float {
     val current = if (state.hasLaidOut) card.currentLayoutHeightPx() else 0f
+    val lastIndex = state.rawDetentSpecs.lastIndex
+    val lastDraggableIndex = state.rawDetentSpecs.indexOfLast { !it.programmatic }
     val tallest =
-      state.rawDetentSpecs.fold(maxOf(state.height.toFloat(), current)) { tallest, spec ->
+      state.rawDetentSpecs.foldIndexed(maxOf(state.height.toFloat(), current)) {
+        index,
+        tallest,
+        spec ->
         val scale = state.contentScale(spec.insets)
-        if (scale > 0f) maxOf(tallest, cardHeightBound(spec) / scale) else tallest
+        if (scale <= 0f) return@foldIndexed tallest
+        var height = cardHeightBound(spec)
+        if ((index == lastIndex || index == lastDraggableIndex) && height > 0f) {
+          val room = (state.height - height - spec.insets.bottom).coerceAtLeast(0f)
+          height += minOf(OVERDRAG_LIMIT_DP * state.density, room)
+        }
+        maxOf(tallest, height / scale)
       }
     val overflow = tallest - state.height
     val isMoving = state.activeAnimation != null || state.isPanning

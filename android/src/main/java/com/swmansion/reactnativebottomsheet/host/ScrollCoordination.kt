@@ -160,10 +160,17 @@ internal class ScrollCoordination(private val state: SheetState, private val sna
     val normalizedDy = if (nestedTouchInverted) -rawDy else rawDy
     if (normalizedDy == 0) return 0
 
-    beginNestedPanIfNeeded()
-    val range = state.activeDragRange ?: snapping.draggableRange(state.panStartingIndex)
+    val previewRange = state.activeDragRange ?: snapping.draggableRange(state.targetIndex)
     val oldTy = state.sheetContainer.translationY
-    val newTy = (oldTy - normalizedDy).coerceIn(range.start, range.endInclusive)
+    // Do not jump a lifted (settling) sheet down to `start`, and do not cancel an active settle
+    // spring when the scroll cannot move the sheet in this direction.
+    val previewTy =
+      (oldTy - normalizedDy).coerceIn(minOf(previewRange.start, oldTy), previewRange.endInclusive)
+    if (previewTy == oldTy) return 0
+
+    beginNestedPanIfNeeded()
+    val range = state.activeDragRange ?: previewRange
+    val newTy = (oldTy - normalizedDy).coerceIn(minOf(range.start, oldTy), range.endInclusive)
     if (newTy == oldTy) return 0
 
     state.sheetContainer.translationY = newTy

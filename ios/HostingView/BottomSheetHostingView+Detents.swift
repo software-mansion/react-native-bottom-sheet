@@ -104,9 +104,18 @@ extension BottomSheetHostingView {
       let scale = contentScale(forCardWidth: card.width)
       current = scale > 0 ? card.height / scale : card.height
     }
-    let tallest = rawDetentSpecs.reduce(max(bounds.height, current)) { tallest, spec in
+    let lastIndex = rawDetentSpecs.count - 1
+    let lastDraggableIndex = rawDetentSpecs.lastIndex(where: { !$0.programmatic })
+    let tallest = rawDetentSpecs.enumerated().reduce(max(bounds.height, current)) { tallest, entry in
+      let (index, spec) = entry
       let scale = contentScale(for: spec.insets)
-      return scale > 0 ? max(tallest, cardHeightBound(for: spec) / scale) : tallest
+      guard scale > 0 else { return tallest }
+      var height = cardHeightBound(for: spec)
+      if index == lastIndex || index == lastDraggableIndex, height > 0 {
+        let room = max(0, bounds.height - height - spec.insets.bottom)
+        height += min(overdragLimit, room)
+      }
+      return max(tallest, height / scale)
     }
     let overflow = tallest - bounds.height
     return activeSpring != nil || isPanning ? max(overflow, previous) : overflow

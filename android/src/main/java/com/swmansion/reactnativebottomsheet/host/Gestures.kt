@@ -198,6 +198,7 @@ internal class Gestures(
       MotionEvent.ACTION_UP,
       MotionEvent.ACTION_CANCEL -> {
         state.isPanning = false
+        overdrag = 0f
         activePointerId = MotionEvent.INVALID_POINTER_ID
         val velocity =
           velocityTracker?.let { tracker ->
@@ -230,19 +231,35 @@ internal class Gestures(
     state.pendingIndex = null
     state.scrimPinnedFull = false
     state.panStartingIndex = state.targetIndex
-    overdrag = 0f
+    state.activeAnimation?.let {
+      it.cancel()
+      state.activeAnimation = null
+    }
     val dragDetentSpecs = state.detentSpecs.toList()
     state.activeDragDetentSpecs = dragDetentSpecs
-    state.activeDragRange = snapping.snapshotDraggableRange(state.targetIndex, dragDetentSpecs)
+    val dragRange = snapping.snapshotDraggableRange(state.targetIndex, dragDetentSpecs)
+    // If the pan caught a settling overdragged sheet, seed `overdrag` from the inverse curve while
+    // inside the band so the first move continues smoothly. A sheet caught far above `start` (e.g.
+    // returning from a taller programmatic detent) anchors its top where caught instead of
+    // inverting near the asymptote.
+    val currentTy = state.sheetContainer.translationY
+    val initialLift = (dragRange.start - currentTy).coerceAtLeast(0f)
+    val limit = min(OVERDRAG_LIMIT_DP * state.density, dragRange.start)
+    if (initialLift > 0f && initialLift < 0.9f * limit) {
+      overdrag = inverseRubberBand(initialLift, limit)
+      state.activeDragRange = dragRange
+    } else if (initialLift > 0f) {
+      overdrag = 0f
+      state.activeDragRange = min(dragRange.start, currentTy)..dragRange.endInclusive
+    } else {
+      overdrag = 0f
+      state.activeDragRange = dragRange
+    }
     activePointerId = event.getPointerId(0)
     lastTouchY = event.y
     velocityTracker?.recycle()
     velocityTracker = VelocityTracker.obtain()
     velocityTracker?.addMovement(event)
-    state.activeAnimation?.let {
-      it.cancel()
-      state.activeAnimation = null
-    }
   }
 
   // Announce to ancestors that the sheet is taking over the touch stream. The
@@ -280,6 +297,7 @@ internal class Gestures(
     state.initialTouchY = 0f
     state.initialTouchX = 0f
     lastTouchY = 0f
+    overdrag = 0f
     activePointerId = MotionEvent.INVALID_POINTER_ID
     scrimPressed = false
     scrimTouchActive = false
@@ -291,7 +309,7 @@ private const val RUBBER_BAND_COEFFICIENT = 0.55f
 
 // How far past its largest detent the sheet can lift, as UISheetPresentationController measured
 // on iOS 26.5, whatever the room above the detent.
-private const val OVERDRAG_LIMIT_DP = 110f
+internal const val OVERDRAG_LIMIT_DP = 110f
 
 /**
  * How far a drag [over] the sheet's largest detent moves it: UIScrollView's rubber band, which
@@ -300,3 +318,20 @@ private const val OVERDRAG_LIMIT_DP = 110f
  */
 internal fun rubberBand(over: Float, limit: Float): Float =
   if (limit > 0f) (1f - 1f / (over * RUBBER_BAND_COEFFICIENT / limit + 1f)) * limit else 0f
+
+/** The un-banded drag distance that produces [lift] under [rubberBand]. */
+internal fun inverseRubberBand(lift: Float, limit: Float): Float {
+  if (lift <= 0f || limit <= 0f) return 0f
+  val clamped = min(lift, limit * 0.999f)
+  return (clamped * limit) / (RUBBER_BAND_COEFFICIENT * (limit - clamped))
+}
+
+/**
+ * Derivative of [rubberBand] at a given [lift]: scales finger velocity to the sheet's on-screen
+ * velocity while overdragged.
+ */
+internal fun rubberBandSlope(lift: Float, limit: Float): Float {
+  if (limit <= 0f) return 0f
+  val remaining = (1f - lift / limit).coerceAtLeast(0f)
+  return RUBBER_BAND_COEFFICIENT * remaining * remaining
+}
