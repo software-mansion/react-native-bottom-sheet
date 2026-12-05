@@ -19,6 +19,7 @@ export type RawDetent = Readonly<{
   placementBias: number;
   /** The scrim’s opacity at this detent, in 0-1. */
   scrimOpacity: number;
+  cornerRadii?: ReadonlyArray<number>;
 }>;
 
 export type ResolvedDetent = Readonly<{
