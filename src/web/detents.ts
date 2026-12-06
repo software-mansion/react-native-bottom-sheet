@@ -303,6 +303,15 @@ export const areRawDetentsEqual = (
       detent.placementBias === b[index]!.placementBias
   );
 
+export const areDetentCornerStylesEqual = (
+  a: ReadonlyArray<RawDetent>,
+  b: ReadonlyArray<RawDetent>
+) =>
+  a.length === b.length &&
+  a.every((detent, index) =>
+    areNumbersEqual(detent.cornerRadii ?? [], b[index]!.cornerRadii ?? [])
+  );
+
 export const areResolvedDetentsEqual = (
   a: ResolvedDetent[],
   b: ResolvedDetent[]
