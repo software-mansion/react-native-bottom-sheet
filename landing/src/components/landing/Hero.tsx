@@ -14,10 +14,7 @@ import {
 import { BottomSheet } from '@swmansion/react-native-bottom-sheet';
 import clsx from 'clsx';
 
-import { RollingNumber } from '@/components/RollingNumber';
-import { formatStarCount, STAR_ICON } from '@/lib/github';
-import { docsHref, SITE } from '@/lib/site';
-import { useCountArrived, useStarCount } from '@/lib/useStarCount';
+import { docsHref } from '@/lib/site';
 import { grab, useGrabbingCursor, useMouseDragsHandleOnly } from './shared/grab';
 import { SwmLogo } from './SwmLogo';
 import styles from './Hero.module.css';
@@ -59,7 +56,6 @@ const SURFACE = <div className={styles.surface} />;
  * the sheet marks the same element as focused, to show it there.
  */
 const HeroCopy = ({
-  stars,
   onSheet = false,
   markers = [],
   index,
@@ -69,7 +65,6 @@ const HeroCopy = ({
   layerRef,
   children,
 }: {
-  stars: number | null;
   onSheet?: boolean;
   markers?: Marker[];
   index: number;
@@ -90,8 +85,6 @@ const HeroCopy = ({
           },
           onBlur: () => onFocusedChange?.(null),
         };
-  const count = useStarCount(stars);
-  const arrived = useCountArrived(count);
   return (
     <div
       className={clsx(styles.copy, onSheet && styles.copySheet)}
@@ -119,60 +112,26 @@ const HeroCopy = ({
         and Android, and in JavaScript on the web. Everything you see is plain
         React Native.
       </p>
-      <div className={styles.actions}>
-        <a
-          className={styles.cta}
-          href={docsHref('getting-started')}
-          {...focus('cta')}
+      <a
+        className={styles.cta}
+        href={docsHref('getting-started')}
+        {...focus('cta')}
+      >
+        Get started
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
         >
-          Get started
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <path d="M5 12h14M12 5l7 7-7 7" />
-          </svg>
-        </a>
-        <a
-          className={styles.ctaSecondary}
-          href={SITE.repository}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={
-            count === null
-              ? 'Star us on GitHub'
-              : `Star us on GitHub, ${count.toLocaleString('en')} stars`
-          }
-          {...focus('star')}
-        >
-          <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden>
-            <path fill="currentColor" d={STAR_ICON} />
-          </svg>
-          <span>
-            Star<span className={styles.ctaWide}> us on GitHub</span>
-          </span>
-          {count !== null && (
-            <span
-              className={styles.starCountReveal}
-              data-arrived={arrived || undefined}
-            >
-              <span className={styles.starCount}>
-                <RollingNumber
-                  value={count}
-                  format={formatStarCount}
-                />
-              </span>
-            </span>
-          )}
-        </a>
-      </div>
+          <path d="M5 12h14M12 5l7 7-7 7" />
+        </svg>
+      </a>
       {/* The current stop's line is the sheet's edge, so it's left out. */}
       {markers.map(
         ({ style }, i) =>
@@ -201,13 +160,13 @@ const HeroCopy = ({
  * What the server sends: the same copy, in the same place, before the sheet
  * mounts. The markers come with the sheet.
  */
-export const HeroPoster = ({ stars }: { stars: number | null }) => (
+export const HeroPoster = () => (
   <section className={styles.hero}>
-    <HeroCopy stars={stars} index={0} onSnap={() => {}} />
+    <HeroCopy index={0} onSnap={() => {}} />
   </section>
 );
 
-export const Hero = ({ stars }: { stars: number | null }) => {
+export const Hero = () => {
   const stop = useLowestStop();
   const detents = useMemo((): [number, `${number}%`] => [stop, '100%'], [stop]);
   const markers = useMemo(() => markersAt(stop), [stop]);
@@ -242,7 +201,6 @@ export const Hero = ({ stars }: { stars: number | null }) => {
   return (
     <section className={styles.hero}>
       <HeroCopy
-        stars={stars}
         markers={markers}
         index={index}
         onSnap={setIndex}
@@ -286,7 +244,6 @@ export const Hero = ({ stars }: { stars: number | null }) => {
         </BottomSheet>
       </div>
       <HeroCopy
-        stars={stars}
         onSheet
         markers={markers}
         index={index}

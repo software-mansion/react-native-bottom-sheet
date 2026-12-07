@@ -248,16 +248,10 @@ body {
   color: var(--bs-heading);
 }
 
-/* Header order after Enriched Markdown: search, color mode, Docs, GitHub. */
+/* Header order after Enriched Markdown: search, color mode, GitHub. */
 .navbar__items--right > [class*='colorModeToggle'] {
   order: -1;
   margin-right: 8px;
-}
-
-/* The Docs link is only for the landing page; inside the docs the sidebar
-   already covers it. */
-html:not(.landing-page) .navbar__items--right > .navbar-docs {
-  display: none;
 }
 
 .navbar-github {
@@ -330,32 +324,6 @@ html:not(.landing-page) .navbar__items--right > .navbar-docs {
     height: auto;
     transition: none;
   }
-
-  /* The landing page has no menu: the header keeps the color-mode switch
-     and GitHub, with no menu button. */
-  html.landing-page .navbar__toggle {
-    display: none;
-  }
-
-  html.landing-page .navbar__items--right > [class*='colorModeToggle'] {
-    display: inline-flex;
-    margin-right: 4px;
-  }
-
-  html.landing-page .navbar__items--right > .navbar-github {
-    display: grid;
-    padding: 4px 0 4px 8px;
-  }
-}
-
-/* The landing page's navbar stays put, and the page moves beneath it. */
-html.landing-page .navbar {
-  position: fixed;
-  inset: 0 0 auto;
-}
-
-html.landing-page:not(:has([data-landing-sheet-open])) .navbar {
-  border-bottom-color: transparent;
 }
 
 /* ---------- Search ---------- */
@@ -373,11 +341,6 @@ html.landing-page:not(:has([data-landing-sheet-open])) .navbar {
     position: static;
     margin-right: 0;
   }
-}
-
-/* No search field in the landing header; ⌘K still opens search. */
-html.landing-page .navbar__items--right > [class*='navbarSearchContainer'] {
-  display: none;
 }
 
 /* Search terms marked on the page a result opened. */

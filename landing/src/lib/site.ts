@@ -9,7 +9,7 @@ export const SITE = {
   /** The documentation site, hosted separately from the landing page. */
   docsUrl:
     process.env.NEXT_PUBLIC_DOCS_URL ??
-    'https://docs.swmansion.com/react-native-bottom-sheet/docs',
+    'https://docs.swmansion.com/react-native-bottom-sheet',
   repository: 'https://github.com/software-mansion/react-native-bottom-sheet',
 };
 

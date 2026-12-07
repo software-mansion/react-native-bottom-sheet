@@ -6,18 +6,15 @@ import { SlideStack } from './SlideStack';
 import { Ending } from './slides/Ending';
 
 /** The hero, with the Software Mansion ending a sheet that rises over it. */
-const Landing = ({ stars }: { stars: number | null }) => (
-  <SlideStack
-    hero={<Hero stars={stars} />}
-    sheet={<Ending />}
-    label="Software Mansion"
-  />
+const Landing = () => (
+  <SlideStack hero={<Hero />} sheet={<Ending />} label="Software Mansion" />
 );
 
 /**
- * The sheets measure the window, so they mount in the browser. Until then, and
- * on the server, the hero's copy stands in, in the same place. `stars` is the
- * repository's star count, fetched on the server, or `null` without it.
+ * Renders the static poster during SSR and hydration, then mounts the live
+ * sheets once the browser is ready (replacing Docusaurus's `BrowserOnly`).
  */
-export const BrowserLanding = ({ stars }: { stars: number | null }) =>
-  useIsBrowser() ? <Landing stars={stars} /> : <HeroPoster stars={stars} />;
+export const BrowserLanding = () => {
+  const isBrowser = useIsBrowser();
+  return isBrowser ? <Landing /> : <HeroPoster />;
+};

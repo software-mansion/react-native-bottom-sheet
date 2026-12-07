@@ -15,6 +15,3 @@ next-env.d.ts
 .env*.local
 npm-debug.log*
 .vercel
-
-# Panda CSS writes generated code here when it runs
-/styled-system

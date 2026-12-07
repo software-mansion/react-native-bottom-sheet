@@ -6,12 +6,9 @@
  */
 
 /*
- * Cascade layers, lowest first: the element defaults below, then Panda's, which
- * styles the components from @swmansion/ui-components. Everything unlayered,
- * like the CSS modules, wins over both.
+ * Cascade layer for element defaults; CSS modules sit unlayered and win over it.
  */
 @layer infima;
-@layer reset, base, tokens, recipes, utilities;
 
 @font-face {
   font-family: 'Aeonik';
@@ -267,10 +264,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/*
- * The shared preset keeps a scrollbar's room on the page, but this page never
- * scrolls: the sheets move instead.
- */
+/* This page never scrolls: the sheets move instead. */
 html,
 body {
   scrollbar-gutter: auto;

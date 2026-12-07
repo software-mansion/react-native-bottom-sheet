@@ -14,8 +14,8 @@ import styles from './styles.module.css';
 // The phone menu after Pulsar and Detour: a full-width page under the
 // header (whose menu button turns into close), with the docs tree and a
 // bottom row holding GitHub and the color-mode switch. That row replaces the
-// "Back to main menu" step; the Docs link is left out, as in the docs
-// header. On pages without a docs tree the menu lists only GitHub.
+// "Back to main menu" step. On pages without a docs tree the menu lists only
+// GitHub.
 
 function inertProps(inert: boolean) {
   const isBeforeReact19 = parseInt(version.split('.')[0]!, 10) < 19;
@@ -78,8 +78,8 @@ export default function NavbarMobileSidebarLayout({
         })}
       >
         <Panel inert={secondaryMenuShown}>
-          {/* Outside the docs (the landing page) the menu holds only GitHub
-              and the color-mode switch. */}
+          {/* On pages without a docs tree, the menu holds only GitHub and the
+              color-mode switch. */}
           <NavLinks className="menu__list" />
         </Panel>
         <Panel inert={!secondaryMenuShown}>{secondaryMenu}</Panel>

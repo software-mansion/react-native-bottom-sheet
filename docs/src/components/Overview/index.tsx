@@ -9,22 +9,22 @@ export const Lead = ({ children }: { children: ReactNode }) => (
 
 const START = [
   {
-    to: '/docs/getting-started',
+    to: '/getting-started',
     title: 'Getting started',
     body: 'Install the package and wrap your app in the provider.',
   },
   {
-    to: '/docs/inline-sheets',
+    to: '/inline-sheets',
     title: 'Inline sheets',
     body: 'A sheet that lives inside your screen layout.',
   },
   {
-    to: '/docs/modal-sheets',
+    to: '/modal-sheets',
     title: 'Modal sheets',
     body: 'A sheet above everything else, with an optional scrim.',
   },
   {
-    to: '/docs/how-it-compares',
+    to: '/how-it-compares',
     title: 'How it compares',
     body: 'Documented behavior next to other bottom-sheet libraries.',
   },

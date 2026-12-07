@@ -20,15 +20,15 @@ export const Navbar = () => (
               src="/img/logo-with-text.svg"
               alt={SITE.title}
               className={styles.forLight}
-              height={36}
-              width={155}
+              height={32}
+              width={169}
             />
             <img
               src="/img/logo-with-text-dark.svg"
               alt={SITE.title}
               className={styles.forDark}
-              height={36}
-              width={155}
+              height={32}
+              width={169}
             />
           </div>
         </a>

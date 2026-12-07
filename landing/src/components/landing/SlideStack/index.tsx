@@ -12,7 +12,7 @@ import { BottomSheet } from '@swmansion/react-native-bottom-sheet';
 import clsx from 'clsx';
 
 import { grab, useMouseDragsHandleOnly } from '../shared/grab';
-import { clamp } from '../shared/pieces';
+import { clamp, SlideActiveContext } from '../shared/pieces';
 import styles from './styles.module.css';
 
 // The hero is the page as it first loads, so nothing waits on top of it: the
@@ -219,7 +219,8 @@ export const SlideStack = ({
   label: string;
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  // Whether the sheet has arrived at the top, so the header can show its edge.
+  // Whether the sheet has arrived at the top, so its content can start moving
+  // without competing with the sheet's own animation.
   const [isSettled, setIsSettled] = useState(false);
   const settled = useRef(false);
   const root = useRef<HTMLDivElement>(null);
@@ -304,7 +305,9 @@ export const SlideStack = ({
               <span className={styles.grabber} />
             </button>
             <div ref={body} className={styles.body} inert={!isOpen}>
-              {sheet}
+              <SlideActiveContext.Provider value={isOpen && isSettled}>
+                {sheet}
+              </SlideActiveContext.Provider>
             </div>
           </div>
         </BottomSheet>

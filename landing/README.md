@@ -37,10 +37,10 @@ AEONIK_PASSPHRASE=<passphrase> bun run fonts:decrypt
 
 ### Configuration
 
-| Variable               | Default                                                     |
-| ---------------------- | ----------------------------------------------------------- |
-| `NEXT_PUBLIC_SITE_URL` | `https://bottomsheet.swmansion.com/`                        |
-| `NEXT_PUBLIC_DOCS_URL` | `https://docs.swmansion.com/react-native-bottom-sheet/docs` |
+| Variable               | Default                                                |
+| ---------------------- | ------------------------------------------------------ |
+| `NEXT_PUBLIC_SITE_URL` | `https://bottomsheet.swmansion.com/`                   |
+| `NEXT_PUBLIC_DOCS_URL` | `https://docs.swmansion.com/react-native-bottom-sheet` |
 
 ## Deploying
 
@@ -57,10 +57,7 @@ Deploys are triggered by `.github/workflows/deploy-landing.yml`:
 
 - `src/app`: the root layout (header, color mode, metadata) and the page.
 - `src/components/landing`: the landing page hero, slide stack, and ending.
-- `src/components/Navbar`, `Footer`, `ColorModeToggle`, `RollingNumber`: shared
-  page chrome and hero UI.
-- `src/lib`: site constants, GitHub star count helpers, and light/dark mode.
+- `src/components/Navbar`, `Footer`, `ColorModeToggle`: shared page chrome.
+- `src/lib`: site constants and light/dark mode.
 - `next.config.ts`: static export and `react-native` -> `react-native-web`
   resolution.
-- `panda.config.ts`: generates the CSS for `FooterSection.BrandStrip` from
-  `@swmansion/ui-components`.

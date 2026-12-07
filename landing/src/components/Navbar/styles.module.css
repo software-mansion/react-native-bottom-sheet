@@ -58,12 +58,12 @@
 
 .logo {
   flex: 0 0 auto;
-  height: 36px;
+  height: 32px;
 }
 
 .logo img {
   width: auto;
-  height: 36px;
+  height: 32px;
 }
 
 /* Each theme shows the logo made for it. */

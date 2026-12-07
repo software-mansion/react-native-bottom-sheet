@@ -37,13 +37,20 @@ const config: Config = {
         redirects: [
           {
             from: ['/scrollable-negotiation', '/docs/scrollable-negotiation'],
-            to: '/docs/scroll-coordination',
+            to: '/scroll-coordination',
           },
         ],
-        // The docs used to sit at the root, with the overview at /overview.
+        // The docs previously lived under /docs, and the overview at /overview.
         createRedirects: (path) => {
-          if (path === '/docs' || path === '/docs/') return '/overview';
-          if (path.startsWith('/docs/')) return path.slice('/docs'.length);
+          if (path === '/') return ['/docs', '/overview'];
+          if (
+            path.startsWith('/') &&
+            !path.startsWith('/docs/') &&
+            path !== '/404.html' &&
+            path !== '/search'
+          ) {
+            return `/docs${path}`;
+          }
           return undefined;
         },
       } satisfies RedirectsOptions,
@@ -57,6 +64,7 @@ const config: Config = {
         hashed: true,
         indexBlog: false,
         docsDir: 'content',
+        docsRouteBasePath: '/',
         highlightSearchTermsOnTargetPage: true,
       },
     ],
@@ -68,6 +76,7 @@ const config: Config = {
       {
         docs: {
           path: './content',
+          routeBasePath: '/',
           breadcrumbs: false,
           sidebarPath: './sidebars.ts',
           editUrl:
@@ -96,13 +105,6 @@ const config: Config = {
       },
       items: [
         { type: 'search', position: 'right' },
-        {
-          type: 'docSidebar',
-          sidebarId: 'docsSidebar',
-          label: 'Docs',
-          position: 'right',
-          className: 'navbar-docs',
-        },
         {
           'href':
             'https://github.com/software-mansion/react-native-bottom-sheet',

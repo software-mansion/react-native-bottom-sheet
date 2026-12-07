@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 
 import { BrowserLanding } from '@/components/landing';
 import landing from '@/components/landing/landing.module.css';
-import { fetchStarCount } from '@/lib/github';
 import { SITE } from '@/lib/site';
 
 const TITLE = `Native mechanics. Your surface. | ${SITE.title}`;
@@ -21,9 +20,9 @@ export const metadata: Metadata = {
   },
 };
 
-const Home = async () => (
+const Home = () => (
   <main className={landing.landing}>
-    <BrowserLanding stars={await fetchStarCount()} />
+    <BrowserLanding />
   </main>
 );
 
