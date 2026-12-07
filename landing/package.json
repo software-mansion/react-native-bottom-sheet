@@ -1,0 +1,31 @@
+{
+  "name": "landing",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "fonts:decrypt": "mkdir -p public/fonts && printf '%s' \"$AEONIK_PASSPHRASE\" | gpg --batch --yes --decrypt --pinentry-mode loopback --passphrase-fd 0 ../.github/private/aeonik.tar.gz.gpg | tar -xz -C public/fonts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@swmansion/react-native-bottom-sheet": "1.1.1",
+    "@swmansion/ui-components": "1.0.72",
+    "clsx": "^2.1.1",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-native-web": "0.21.4"
+  },
+  "devDependencies": {
+    "@pandacss/dev": "1.8.1",
+    "@types/node": "^24",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "engines": {
+    "node": ">=20.9"
+  }
+}

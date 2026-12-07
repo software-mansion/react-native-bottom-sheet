@@ -1,0 +1,108 @@
+name: Trigger landing deploy
+
+# The landing page is built and deployed by an external pipeline triggered here:
+# (a green run confirms the trigger was accepted, not the downstream deploy):
+#
+#   push to main (landing/**)   rebuilds and deploys staging (bottomsheet.swmtest.xyz)
+#   published stable release    builds that tag and deploys production (bottomsheet.swmansion.com)
+#   workflow_dispatch           deploys staging or production from any branch or tag
+#
+# Repo secrets: LANDING_TRIGGER_URL (pipeline trigger endpoint) and
+# LANDING_TRIGGER_TOKEN. Without them the job does nothing, so forks are
+# unaffected.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'landing/**'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+        required: true
+      ref:
+        description: Branch or tag to build (defaults to the workflow ref)
+        type: string
+        required: false
+
+concurrency:
+  group: >-
+    deploy-landing-${{
+      github.event_name == 'workflow_dispatch' && inputs.environment ||
+      (github.event_name == 'release' && 'production' || 'staging')
+    }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  trigger:
+    if: >-
+      ${{
+        github.event_name != 'release' ||
+        (
+          !github.event.release.prerelease &&
+          !contains(github.event.release.tag_name, 'next') &&
+          !contains(github.event.release.name, 'next')
+        )
+      }}
+    runs-on: ubuntu-latest
+    env:
+      LANDING_TRIGGER_URL: ${{ secrets.LANDING_TRIGGER_URL }}
+      LANDING_TRIGGER_TOKEN: ${{ secrets.LANDING_TRIGGER_TOKEN }}
+      EVENT_NAME: ${{ github.event_name }}
+      INPUT_ENVIRONMENT: ${{ inputs.environment }}
+      INPUT_REF: ${{ inputs.ref }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      REF_NAME: ${{ github.ref_name }}
+    steps:
+      - name: Trigger landing pipeline
+        run: |
+          if [ -z "$LANDING_TRIGGER_URL" ] || [ -z "$LANDING_TRIGGER_TOKEN" ]; then
+            echo "No trigger secrets configured; nothing to do."
+            exit 0
+          fi
+
+          case "$EVENT_NAME" in
+            push)
+              deploy_env="staging"
+              source_ref="main"
+              ;;
+            release)
+              deploy_env="production"
+              source_ref="$RELEASE_TAG"
+              ;;
+            workflow_dispatch)
+              deploy_env="$INPUT_ENVIRONMENT"
+              source_ref="${INPUT_REF:-$REF_NAME}"
+              ;;
+            *)
+              echo "Unsupported event: $EVENT_NAME" >&2
+              exit 1
+              ;;
+          esac
+
+          if [ -z "$source_ref" ]; then
+            echo "Could not resolve source ref." >&2
+            exit 1
+          fi
+
+          echo "Triggering $deploy_env deploy for ref $source_ref"
+          # -o /dev/null: the response names the pipeline's host and project.
+          code=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --request POST \
+            --form-string "token=$LANDING_TRIGGER_TOKEN" \
+            --form-string "ref=main" \
+            --form-string "variables[DEPLOY_ENV]=$deploy_env" \
+            --form-string "variables[SOURCE_REF]=$source_ref" \
+            "$LANDING_TRIGGER_URL")
+          echo "Trigger responded with HTTP $code"
+          [ "$code" = "201" ]

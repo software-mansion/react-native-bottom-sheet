@@ -1,0 +1,106 @@
+/* The same section as at the bottom of the Enriched docs. */
+.ending {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+/*
+ * The copy and the wheel under it, centered in the room above the footer. When
+ * the sheet has none to spare, the wheel rests on the footer as on the Enriched
+ * docs. The spacers start at nothing, so they never make the section taller.
+ */
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.main::before,
+.main::after {
+  content: '';
+  flex: 1 1 0;
+}
+
+.balance {
+  display: none;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 1536px;
+  margin: 0 auto;
+  /* The wheel reaches up into the bottom of this, as on the Enriched docs. */
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.title {
+  composes: headline from '../../shared/copy.module.css';
+  color: var(--bs-heading);
+}
+
+.description {
+  composes: lede from '../../shared/copy.module.css';
+  max-width: 760px;
+  margin-top: var(--copy-gap);
+}
+
+.description p + p {
+  margin-top: 20px;
+}
+
+/* Above the wheel, which reaches up behind it. */
+.contact {
+  composes: cta from '../../shared/copy.module.css';
+  margin-top: var(--cta-gap);
+  position: relative;
+  z-index: 2;
+}
+
+.logos {
+  position: relative;
+  z-index: 1;
+}
+
+/*
+ * The wheel itself, FooterSection.BrandStrip from @swmansion/ui-components,
+ * styles itself: its frame reaches 200px up into the copy's bottom padding, as
+ * this section's own wheel did.
+ */
+
+/*
+ * At these widths the copy's top padding and the room under the lowest logos
+ * differ by 32px. Spare room makes up the difference, so the two read as
+ * centered.
+ */
+@media (min-width: 768px) and (max-width: 1023px), (min-width: 1280px) {
+  .balance {
+    display: block;
+    flex: 1 1 0;
+    max-height: 32px;
+  }
+}
+
+/* Here the padding is the smaller one, so the spare room goes above the copy. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .balance {
+    order: -1;
+  }
+}
+
+@media (min-width: 1024px) {
+  .content {
+    padding: 80px 64px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .content {
+    padding-block: 112px;
+  }
+}

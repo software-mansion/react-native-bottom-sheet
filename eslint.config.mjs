@@ -26,6 +26,6 @@ export default defineConfig([
     },
   },
   {
-    ignores: ['**/build/', 'docs/', 'node_modules/', 'lib/'],
+    ignores: ['**/build/', 'docs/', 'landing/', 'node_modules/', 'lib/'],
   },
 ]);

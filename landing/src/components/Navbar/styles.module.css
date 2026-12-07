@@ -1,0 +1,136 @@
+/*
+ * Infima's navbar with the docs' overrides (docs/src/css/custom.css), reduced to
+ * what the landing page showed.
+ */
+.navbar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: var(--ifm-z-index-fixed);
+  display: flex;
+  height: var(--ifm-navbar-height);
+  padding: 0 var(--ifm-navbar-padding-horizontal);
+  border-bottom: 1px solid var(--bs-line-soft);
+  background-color: var(--ifm-navbar-background-color);
+}
+
+/* Until the sheet has opened over the hero, the header reads as part of it. */
+:global(html:not(:has([data-landing-sheet-open]))) .navbar {
+  border-bottom-color: transparent;
+}
+
+.inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.items {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.itemsLeft {
+  composes: items;
+}
+
+.itemsRight {
+  composes: items;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-right: 24px;
+  color: var(--ifm-navbar-link-color);
+}
+
+.brand:hover {
+  color: var(--ifm-navbar-link-hover-color);
+  text-decoration: none;
+}
+
+.logo {
+  flex: 0 0 auto;
+  height: 36px;
+}
+
+.logo img {
+  width: auto;
+  height: 36px;
+}
+
+/* Each theme shows the logo made for it. */
+.forLight,
+.forDark {
+  display: none;
+}
+
+:global([data-theme='light']) .forLight,
+:global([data-theme='dark']) .forDark,
+:global(html:not([data-theme])) .forLight {
+  display: initial;
+}
+
+.colorMode {
+  margin-right: 8px;
+}
+
+.link {
+  display: inline-block;
+  padding: 4px 12px;
+  color: var(--ifm-navbar-link-color);
+  font-weight: 500;
+  transition: color 150ms ease;
+}
+
+.link:hover {
+  color: var(--ifm-navbar-link-hover-color);
+  text-decoration: none;
+}
+
+.github {
+  display: grid;
+  place-items: center;
+  padding: 4px 8px;
+}
+
+.github svg {
+  display: block;
+}
+
+/* Narrow screens keep the logo, the color mode switch and GitHub. */
+@media (max-width: 996px) {
+  /* The logo link becomes the row's own item, as tall as the header. */
+  .itemsLeft {
+    display: contents;
+  }
+
+  .brand {
+    margin-right: auto;
+  }
+
+  .colorMode {
+    margin-right: 4px;
+  }
+
+  .docs {
+    display: none;
+  }
+
+  .github {
+    padding: 4px 0 4px 8px;
+  }
+}
+
+@media print {
+  .navbar {
+    display: none;
+  }
+}

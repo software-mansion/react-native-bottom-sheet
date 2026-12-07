@@ -1,0 +1,20 @@
+# Dependencies
+/node_modules
+
+# Next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Licensed local assets
+/public/fonts/aeonik
+
+# Misc
+.DS_Store
+.env*.local
+npm-debug.log*
+.vercel
+
+# Panda CSS writes generated code here when it runs
+/styled-system
