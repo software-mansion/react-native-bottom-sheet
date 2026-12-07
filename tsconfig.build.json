@@ -1,1 +1,1 @@
-{ "extends": "./tsconfig", "exclude": ["docs", "example", "lib", "**/__tests__"] }
+{ "extends": "./tsconfig", "exclude": ["docs", "example", "landing", "lib", "**/__tests__"] }
