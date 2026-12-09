@@ -342,9 +342,9 @@ extension BottomSheetHostingView {
     appliedContentRegionInset = committedContentRegionInset
     // The transform pins the content by its center, which this layout may move.
     applyCardGeometry(forPosition: sheetContainerHeight - sheetContainer.transform.ty)
-    // So does a running settle's copy of it: the settle usually starts before
-    // the layout of the same transaction lands. Commits run per frame, so only
-    // rebuild it when the content actually moved.
+    refreshCardAnimations()
+    // The settle usually starts before the content layout for that transaction
+    // lands. Commits run per frame, so rebuild only when the content moved.
     if isContentAnimationStale {
       addContentAnimation()
     }

@@ -33,3 +33,22 @@ bun run test:android:instrumented
 
 Instrumentation tests belong in `android/src/androidTest`. Prefer JVM or
 Robolectric coverage when Android framework behavior can be reproduced there.
+
+## iOS host tests
+
+The UIKit host tests in `tests/ios` run without a simulator through Mac Catalyst
+on an Apple silicon Mac with Xcode. Each test file has its own `@main`, so
+compile and run them one at a time:
+
+```sh
+test_dir=$(mktemp -d)
+sdk=$(xcrun --sdk macosx --show-sdk-path)
+for test in tests/ios/*.swift; do
+  name=$(basename "$test" .swift)
+  swiftc -sdk "$sdk" -target arm64-apple-ios16.0-macabi \
+    -F "$sdk/System/iOSSupport/System/Library/Frameworks" \
+    -I "$sdk/System/iOSSupport/usr/include" \
+    ios/HostingView/*.swift "$test" -o "$test_dir/$name" || exit 1
+  "$test_dir/$name" || exit 1
+done
+```

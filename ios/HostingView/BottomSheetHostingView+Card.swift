@@ -346,6 +346,13 @@ extension BottomSheetHostingView {
   /// sheet's settle animation, so the card's height follows the sheet frame
   /// for frame on the render server.
   func addCardAnimations(matching sheetAnimation: CAKeyframeAnimation) {
+    // Recorded even for a plain card, so a layout that changes the geometry
+    // mid-settle doesn't keep rebuilding, and a card that becomes shaped
+    // mid-settle gets its keyframes.
+    cardSettleAnimation = sheetAnimation
+    animatedWidth = sheetContainer.bounds.width
+    animatedBias = cardPlacementBias
+    animatedMaxWidth = cardMaxWidth
     // An unclipped card without shadows draws nothing that follows its
     // geometry; the model geometry is enough.
     guard isCardShaped || !cardShadows.isEmpty else { return }
@@ -366,7 +373,6 @@ extension BottomSheetHostingView {
       keyframes("position", rects.map { NSValue(cgPoint: $0.origin) }),
       forKey: Self.cardPositionAnimationKey
     )
-    cardSettleAnimation = sheetAnimation
     addContentAnimation()
     cardMask?.add(
       keyframes("path", rects.map { cardPath(in: $0) }),
@@ -406,6 +412,16 @@ extension BottomSheetHostingView {
     }
   }
 
+  func refreshCardAnimations() {
+    guard let animation = cardSettleAnimation else { return }
+    if animatedWidth != sheetContainer.bounds.width || animatedBias != cardPlacementBias
+      || animatedMaxWidth != cardMaxWidth
+    {
+      removeCardAnimations()
+      addCardAnimations(matching: animation)
+    }
+  }
+
   var isContentAnimationStale: Bool {
     guard cardSettleAnimation != nil else { return false }
     return contentAnimationLayouts != currentContentLayouts
@@ -440,6 +456,10 @@ extension BottomSheetHostingView {
     cardSettleAnimation = nil
     contentAnimationLayouts = []
     sheetContainer.layer.removeAnimation(forKey: Self.springAnimationKey)
+    removeCardAnimations()
+  }
+
+  private func removeCardAnimations() {
     clipContainer.layer.removeAnimation(forKey: Self.cardBoundsAnimationKey)
     clipContainer.layer.removeAnimation(forKey: Self.cardPositionAnimationKey)
     clipContainer.subviews.forEach { $0.layer.removeAnimation(forKey: Self.cardContentAnimationKey) }
