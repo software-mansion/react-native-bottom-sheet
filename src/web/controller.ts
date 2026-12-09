@@ -15,7 +15,7 @@ import {
   resolveDetentSpecs,
   surfaceOverflow,
 } from './detents';
-import { clamp, readSafeAreaTop } from './dom';
+import { clamp, processedColorToCss, readSafeAreaTop } from './dom';
 import { SheetGestures } from './gestures';
 import { applyScrim, detentIndex } from './scrim';
 import { ScrollMomentum } from './scrollCoordination';
@@ -27,6 +27,7 @@ import type {
   BottomSheetWebElements,
   RawDetent,
   ResolvedDetent,
+  WebStackLevel,
 } from './types';
 
 // The web counterpart of `BottomSheetHostingView.swift` and
@@ -65,8 +66,10 @@ export class BottomSheetWebController {
   private appliedSurfaceOverflow = 0;
   translateY = 0;
   hostRect: DOMRect | null = null;
-  /** The scale that pushes the sheet back, after its translation. */
+  /** The move and scale that push the sheet back, after its translation. */
   private stackTransform = '';
+  /** How much lower a stacked sheet's card stops; see `setStackDrop`. */
+  stackDrop = 0;
   /** How much of the scrim is painted; see `setScrimPaint`. */
   scrimPaint = 1;
   lastReportedError: string | null = null;
@@ -172,6 +175,14 @@ export class BottomSheetWebController {
   private applyConfig(config: BottomSheetWebConfig) {
     const previous = this.config;
     this.config = config;
+    // Until the stack is first applied, a sheet that starts stacking stops as
+    // low as with one sheet beneath, so one that opens over an open sheet
+    // doesn't open taller and then settle lower. The stack corrects it.
+    if (!config.stacked) {
+      this.stackDrop = 0;
+    } else if (previous?.stacked !== true) {
+      this.stackDrop = config.stackLevels[0]?.peek ?? 10;
+    }
     if (previous !== null && config.openOrder > previous.openOrder) {
       raiseCloseRequestRegistration(this);
     }
@@ -490,9 +501,28 @@ export class BottomSheetWebController {
     return this.card.cardSides(position);
   }
 
-  setStackDim(opacity: number) {
+  setStackDim(
+    color: WebStackLevel['dimColor'] | null,
+    opacity: number,
+    overColor: WebStackLevel['dimColor'] | null = null,
+    overOpacity = 0
+  ) {
     const dim = this.elements?.stackDim;
-    if (dim) dim.style.opacity = String(opacity);
+    const over = this.elements?.stackDimOver;
+    if (!dim || !over) return;
+    if (color !== null) dim.style.backgroundColor = processedColorToCss(color);
+    dim.style.opacity = String(color === null ? 0 : opacity);
+    if (overColor !== null) {
+      over.style.backgroundColor = processedColorToCss(overColor);
+    }
+    over.style.opacity = String(overColor === null ? 0 : overOpacity);
+  }
+
+  setStackDrop(drop: number) {
+    if (drop === this.stackDrop) return;
+    this.stackDrop = drop;
+    // The tallest a stacked card gets depends on it.
+    if (this.hasLaidOut) this.layout();
   }
 
   setScrimPaint(opacity: number) {
@@ -502,13 +532,17 @@ export class BottomSheetWebController {
   }
 
   setStackTransform(
-    transform: { scale: number; originX: number; originY: number } | null
+    transform: { scale: number; originX: number; shift: number } | null
   ) {
     const container = this.elements?.container;
+    // The container's top is the card's, so scaling about a point on it keeps
+    // the top in place, and the shift then moves it.
     const stackTransform =
-      transform === null ? '' : ` scale(${transform.scale})`;
+      transform === null
+        ? ''
+        : ` translate3d(0px, ${-transform.shift}px, 0px) scale(${transform.scale})`;
     if (container && transform !== null) {
-      container.style.transformOrigin = `${transform.originX}px ${transform.originY}px`;
+      container.style.transformOrigin = `${transform.originX}px 0px`;
     }
     if (stackTransform === this.stackTransform) return;
     this.stackTransform = stackTransform;

@@ -10,6 +10,7 @@ export { ModalBottomSheet } from './ModalBottomSheet';
 export type { ModalBottomSheetProps } from './ModalBottomSheet';
 export { BottomSheetProvider } from './BottomSheetProvider';
 export type { BottomSheetProviderProps } from './BottomSheetProvider';
+export type { StackLevel } from './stackLevels';
 export type {
   Detent,
   DetentConfig,

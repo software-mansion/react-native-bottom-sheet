@@ -1,36 +1,24 @@
 /// <reference lib="dom" />
 
 import { interpolate } from './scrim';
-import type { BottomSheetWebConfig, ResolvedDetent } from './types';
+import type {
+  BottomSheetWebConfig,
+  ResolvedDetent,
+  WebStackLevel,
+} from './types';
 
-// How much narrower a fully pushed-back card is drawn, across both sides.
-// Matches `stackWidthInset` on iOS and `STACK_WIDTH_INSET` on Android.
-const STACK_WIDTH_INSET = 32;
-// How far a pushed-back card's top edge shows above the sheet covering it.
-// Matches `stackPeek` on iOS and `STACK_PEEK` on Android.
-export const STACK_PEEK = 10;
-
-// How dark a covered card is dimmed, in black, under one stacked sheet and
-// under two or more, in light and dark appearance: what native iOS sheets draw
-// over a covered sheet. Matches `stackDimming` on iOS and Android.
-const stackDimming = (dark: boolean) =>
-  dark ? { single: 0.29, deep: 0.38 } : { single: 0.12, deep: 0.16 };
-
-// The appearance a covered card's dimming follows, read once it is needed.
-let darkScheme: MediaQueryList | null = null;
-const isDarkScheme = () => {
-  if (darkScheme === null) {
-    darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
-    darkScheme.addEventListener('change', () => applyStacks());
-  }
-  return darkScheme.matches;
-};
+// The level a stacked sheet without levels pushes by: one sheet, as native iOS
+// sheets show. JS always passes at least one; this guards a missing prop.
+const DEFAULT_LEVELS: ReadonlyArray<WebStackLevel> = [
+  { peek: 10, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.12)' },
+];
 
 // How far a sheet is pushed back for `progress`, the covering sheet's linear
 // progress towards its tallest detent: the curve measured on native iOS sheets,
 // which push back quickly at first and ease into the end.
 const easedStackProgress = (progress: number) =>
-  1.38 * progress - 0.38 * progress * progress;
+  // 1.38p - 0.38p², written to land exactly on 0 and 1.
+  progress + 0.38 * progress * (1 - progress);
 
 /** The controller's state and effects that stacking reads and drives. */
 export type StackSheet = {
@@ -45,26 +33,42 @@ export type StackSheet = {
   /** The card's left and right edges at a sheet position. */
   cardSides(position: number): { left: number; right: number };
   /**
-   * Scales the sheet about a point in the container, which also carries the
-   * shift: the translation stays the sheet's position alone. Null unscales it.
+   * Scales the sheet about a point on its top edge and moves it up by `shift`
+   * (down when negative). Null puts it back.
    */
   setStackTransform(
-    transform: { scale: number; originX: number; originY: number } | null
+    transform: { scale: number; originX: number; shift: number } | null
   ): void;
-  /** Dims the card while stacked sheets cover it, in 0-1. */
-  setStackDim(opacity: number): void;
+  /**
+   * Dims the card while stacked sheets cover it: a color, faded by `opacity`,
+   * and over it a second one the dim crossfades to, faded by `overOpacity`.
+   */
+  setStackDim(
+    color: WebStackLevel['dimColor'] | null,
+    opacity: number,
+    overColor?: WebStackLevel['dimColor'] | null,
+    overOpacity?: number
+  ): void;
   /**
    * How much of the scrim is painted, in 0-1. A stacked sheet leaves the
    * background to the sheet beneath it, which dims it already.
    */
   setScrimPaint(opacity: number): void;
+  /**
+   * How much lower a stacked sheet's card stops below the default top inset,
+   * so the edges of the sheets beneath it show. Re-resolves its detents when
+   * it changes.
+   */
+  setStackDrop(drop: number): void;
 };
 
 // A `stacked` modal sheet pushes back the open modal sheets beneath it, as
-// native iOS sheets do: each is scaled down about its top edge and shifted up,
-// so the edge peeks out above the sheet covering it. A sheet is pushed back as
-// far as the `stacked` sheet above it that covers it most, whatever sits
-// between them.
+// native iOS sheets do: each is scaled down about its top edge and moved so its
+// edge peeks out above the sheet in front of it. The provider's levels say how:
+// the nearest sheet beneath takes the first level, the next one the second,
+// and sheets deeper than the last level are pushed back as far as it, so they
+// hide behind it. A sheet takes the strongest push of the stacked sheets above
+// it, whatever sits between them.
 //
 // The sheet beneath never moves on its own clock: its transform is a function
 // of the positions of the sheets above, applied in the frame they move in.
@@ -75,6 +79,50 @@ export type StackSheet = {
 
 // Every attached sheet. Few enough that each update walks them all.
 const sheets: StackSheet[] = [];
+
+// The color each covered sheet was last dimmed with, kept while it closes
+// beneath the sheets above: it then takes no push, but its dim still fades
+// with them rather than going at once.
+const lastDimColors = new WeakMap<StackSheet, WebStackLevel['dimColor']>();
+
+type DimLayer = { color: WebStackLevel['dimColor']; opacity: number };
+
+/**
+ * How a covered sheet is dimmed by the stacked sheets above it, given the
+ * level each dims it with at its depth beneath them and how open each is. As
+ * on native iOS, the dim follows the depth under the topmost open sheet: it
+ * crossfades from the shallower level to the deeper one as each sheet above
+ * opens, whatever detent it rests at, so dragging a sheet never jumps it.
+ * Returns the base layer and the one fading in over it.
+ */
+export const foldStackDims = (
+  dims: ReadonlyArray<{ depth: number; color: DimLayer['color']; open: number }>
+): { base: DimLayer; over: DimLayer | null } | null => {
+  const sorted = [...dims].sort((a, b) => a.depth - b.depth);
+  const first = sorted[0];
+  if (first === undefined) return null;
+  let base: DimLayer = { color: first.color, opacity: first.open };
+  let over: DimLayer | null = null;
+  for (const dim of sorted.slice(1)) {
+    if (dim.open <= 0) continue;
+    // Two sheets moving at once: the one further along takes over.
+    if (over !== null)
+      base = over.opacity >= 0.5 ? { ...over, opacity: 1 } : base;
+    if (dim.open >= 1) {
+      base = { color: dim.color, opacity: 1 };
+      over = null;
+    } else {
+      over = { color: dim.color, opacity: dim.open };
+    }
+  }
+  return {
+    base: {
+      color: base.color,
+      opacity: base.opacity * (over === null ? 1 : 1 - over.opacity),
+    },
+    over,
+  };
+};
 
 export const setStackRegistration = (
   sheet: StackSheet,
@@ -87,7 +135,7 @@ export const setStackRegistration = (
   } else {
     sheets.splice(index, 1);
     sheet.setStackTransform(null);
-    sheet.setStackDim(0);
+    sheet.setStackDim(null, 0);
     sheet.setScrimPaint(1);
   }
   applyStacks();
@@ -99,6 +147,13 @@ const isParticipant = (sheet: StackSheet) =>
   sheet.hasLaidOut &&
   sheet.detents.length > 0 &&
   sheet.hostRect !== null;
+
+const isStacked = (sheet: StackSheet) => sheet.config?.stacked === true;
+
+const levelsOf = (sheet: StackSheet) => {
+  const levels = sheet.config?.stackLevels;
+  return levels && levels.length > 0 ? levels : DEFAULT_LEVELS;
+};
 
 /** Overlays above portal sheets, then by when each last opened. */
 const isAbove = (sheet: StackSheet, other: StackSheet) => {
@@ -140,21 +195,108 @@ const fillSameArea = (sheet: StackSheet, other: StackSheet) => {
 };
 
 /**
- * How far a sheet above, at its current position, pushes back a sheet whose
- * card rests at `resting`. Only its tallest detent can cover that card's top
- * edge, as only a native sheet's large detent pushes back the one beneath, and
- * the push is interpolated between detents by its position, like a scrim
- * opacity. A closed sheet pushes nothing, and a closing one fades its push out
- * as it goes.
+ * The open sheets a stacked sheet pushes back, nearest first: the stacked
+ * ones beneath it in the same area that rest open. A sheet whose provider
+ * doesn't stack is left alone.
  */
-const stackPush = (above: StackSheet, resting: number) => {
-  // How far each of its detents reaches into the strip the covered edge peeks
-  // out of. Negative leaves the edge uncovered.
+const sheetsBeneath = (above: StackSheet, participants: StackSheet[]) =>
+  participants
+    .filter(
+      (other) =>
+        other !== above &&
+        isStacked(other) &&
+        isAbove(above, other) &&
+        fillSameArea(above, other) &&
+        restingPosition(other) > 0
+    )
+    .sort((a, b) => (isAbove(a, b) ? -1 : 1));
+
+/** The peeks of the first `count` levels together, the last one repeating. */
+const peekThrough = (levels: ReadonlyArray<WebStackLevel>, count: number) => {
+  let total = 0;
+  for (let i = 0; i < count; i++) {
+    total += levels[Math.min(i, levels.length - 1)]!.peek;
+  }
+  return total;
+};
+
+/**
+ * How much lower a stacked sheet stops so the edges beneath it show: the
+ * peeks of the levels the open sheets beneath it take, none without any.
+ */
+const stackDrop = (sheet: StackSheet, beneath: number) => {
+  const levels = levelsOf(sheet);
+  return peekThrough(levels, Math.min(beneath, levels.length));
+};
+
+type Push = {
+  /** The eased progress towards the full push, in 0-1. */
+  progress: number;
+  /** How far the card's top moves up, or down when negative. */
+  shift: number;
+  level: WebStackLevel;
+  /** How open the pushing sheet is, which fades the dim. */
+  open: number;
+  /** The shift once the push is full, at the pushing sheet's tallest detent. */
+  fullShift: number;
+};
+
+/**
+ * How far a covered sheet is pushed back by the stacked sheets above it, given
+ * each one's push at its depth beneath it. The nearest sheet's push is the
+ * base, and each deeper level takes over from it as its sheet's push grows,
+ * so every sheet beneath moves at once with the one being dragged rather than
+ * waiting for its push to overtake the nearer one. Returns how much narrower
+ * the card is drawn and how far it moves up.
+ */
+export const foldStackPushes = (
+  pushes: ReadonlyArray<{
+    depth: number;
+    progress: number;
+    widthInset: number;
+    shift: number;
+    fullShift: number;
+  }>
+): { inset: number; shift: number } | null => {
+  const sorted = [...pushes].sort((a, b) => a.depth - b.depth);
+  const first = sorted[0];
+  if (first === undefined) return null;
+  let inset = first.progress * first.widthInset;
+  let shift = first.shift;
+  for (const push of sorted.slice(1)) {
+    const weight = Math.min(Math.max(push.progress, 0), 1);
+    inset = inset * (1 - weight) + push.widthInset * weight;
+    shift = shift * (1 - weight) + push.fullShift * weight;
+  }
+  return { inset, shift };
+};
+
+/**
+ * How far a stacked sheet, at its current position, pushes back the sheet
+ * `depth` places beneath it, whose card rests at `resting`. Only its tallest
+ * detent pushes, as only a native sheet's large detent pushes back the one
+ * beneath, once it reaches the strip the fan's edges peek out of; the push is
+ * interpolated between detents by its position, like a scrim opacity. The
+ * sheet's edge goes `peek`s of the levels up to its own above the stacked
+ * sheet's top. A closed sheet pushes nothing, and a closing one fades its push
+ * out as it goes.
+ */
+const stackPush = (
+  above: StackSheet,
+  depth: number,
+  beneath: number,
+  resting: number
+): Push => {
+  const levels = levelsOf(above);
+  const index = Math.min(depth, levels.length - 1);
+  const fan = peekThrough(levels, Math.min(beneath, levels.length));
+  const edge = peekThrough(levels, index + 1);
   const tallest = Math.max(0, ...above.detents.map((d) => d.position));
-  const reaches = above.detents.map((detent) =>
-    detent.position > 0 && detent.position === tallest
-      ? detent.position - (resting - STACK_PEEK)
-      : -1
+  const covers = above.detents.map(
+    (detent) =>
+      detent.position > 0 &&
+      detent.position === tallest &&
+      detent.position + fan - resting >= 0
   );
   const position = above.hostHeight - above.translateY;
   return {
@@ -162,70 +304,103 @@ const stackPush = (above: StackSheet, resting: number) => {
       interpolate(
         position,
         above.detents,
-        reaches.map((reach) => (reach >= 0 ? 1 : 0))
+        covers.map((cover) => (cover ? 1 : 0))
       )
     ),
     shift: interpolate(
       position,
       above.detents,
-      reaches.map((reach) => Math.min(Math.max(reach, 0), STACK_PEEK))
+      above.detents.map((detent, i) =>
+        covers[i] ? Math.min(detent.position + edge - resting, edge) : 0
+      )
     ),
+    level: levels[index]!,
+    open: openProgress(above),
+    fullShift: covers.some(Boolean)
+      ? Math.min(tallest + edge - resting, edge)
+      : 0,
   };
 };
 
 /**
- * Pushes the sheet back as far as the `stacked` sheet above it that covers it
- * most, in progress and shift alike, and dims it under all of them. Returns
- * the stacked sheets above it.
+ * Pushes the sheet back as far as the strongest of the `stacked` sheets above
+ * it, and dims it with that sheet's level. Returns the stacked sheets above it.
  */
-const follow = (sheet: StackSheet, participants: StackSheet[]) => {
-  const above = isParticipant(sheet)
-    ? participants.filter(
-        (other) =>
-          other !== sheet &&
-          other.config?.stacked === true &&
-          isAbove(other, sheet) &&
-          fillSameArea(other, sheet)
-      )
-    : [];
-  // As native sheets dim a card under one sheet, and a little more under two
-  // or more. Each fades in and out with its sheet.
-  const covering = above.map(openProgress).sort((a, b) => b - a);
-  const dimming = stackDimming(isDarkScheme());
-  sheet.setStackDim(
-    dimming.single * (covering[0] ?? 0) +
-      (dimming.deep - dimming.single) * (covering[1] ?? 0)
-  );
-
+const follow = (
+  sheet: StackSheet,
+  participants: StackSheet[],
+  beneathOf: Map<StackSheet, StackSheet[]>
+) => {
+  const above =
+    isParticipant(sheet) && isStacked(sheet)
+      ? participants.filter(
+          (other) =>
+            other !== sheet &&
+            isStacked(other) &&
+            isAbove(other, sheet) &&
+            fillSameArea(other, sheet)
+        )
+      : [];
   // A sheet that is closing is not pushed: the push reads where it rests.
   const resting = restingPosition(sheet);
-  if (above.length === 0 || resting <= 0) {
+  const pushes: (Push & { depth: number })[] = [];
+  for (const other of above) {
+    const beneath = beneathOf.get(other) ?? [];
+    const depth = beneath.indexOf(sheet);
+    if (depth === -1) continue;
+    const push = stackPush(other, depth, beneath.length, resting);
+    pushes.push({ ...push, depth });
+  }
+  const folded = foldStackPushes(
+    pushes.map((push) => ({ ...push, widthInset: push.level.widthInset }))
+  );
+  if (folded === null) {
+    const lastColor = lastDimColors.get(sheet);
+    if (resting <= 0 && lastColor !== undefined && above.length > 0) {
+      sheet.setStackDim(lastColor, Math.max(...above.map(openProgress)));
+    } else {
+      lastDimColors.delete(sheet);
+      sheet.setStackDim(null, 0);
+    }
     sheet.setStackTransform(null);
     return above;
   }
-  let progress = 0;
-  let shift = 0;
-  for (const other of above) {
-    const push = stackPush(other, resting);
-    progress = Math.max(progress, push.progress);
-    shift = Math.max(shift, push.shift);
-  }
+  // The nearest sheet above dims by how open it is, as native sheets do; each
+  // deeper level darkens the card as far as its sheet pushes it back, so a
+  // card darkens while it slides further back.
+  const nearest = Math.min(...pushes.map((push) => push.depth));
+  const dim = foldStackDims(
+    pushes.map((push) => ({
+      depth: push.depth,
+      color: push.level.dimColor,
+      open:
+        push.depth === nearest
+          ? push.open
+          : Math.min(Math.max(push.progress, 0), 1),
+    }))
+  )!;
+  lastDimColors.set(
+    sheet,
+    dim.over !== null && dim.over.opacity >= 0.5
+      ? dim.over.color
+      : dim.base.color
+  );
+  sheet.setStackDim(
+    dim.base.color,
+    dim.base.opacity,
+    dim.over?.color ?? null,
+    dim.over?.opacity ?? 0
+  );
+
+  const { inset, shift } = folded;
   const { left, right } = sheet.cardSides(resting);
   const width = right - left;
-  const scale =
-    width > STACK_WIDTH_INSET ? 1 - (progress * STACK_WIDTH_INSET) / width : 1;
-  if (scale >= 1) {
-    sheet.setStackTransform(null);
-    return above;
-  }
-  // The container's top is the card's. Scaling about a point above it also
-  // moves the top up, by the origin's distance times how much the scale takes
-  // off.
-  sheet.setStackTransform({
-    scale,
-    originX: (left + right) / 2,
-    originY: -shift / (1 - scale),
-  });
+  const scale = width > inset ? 1 - inset / width : 1;
+  sheet.setStackTransform(
+    scale >= 1 && shift === 0
+      ? null
+      : { scale, originX: (left + right) / 2, shift }
+  );
   return above;
 };
 
@@ -234,24 +409,40 @@ const follow = (sheet: StackSheet, participants: StackSheet[]) => {
  * stacked.
  */
 export const updateStacks = () => {
-  if (sheets.some((sheet) => sheet.config?.stacked === true)) {
+  if (sheets.some(isStacked)) {
     applyStacks();
   }
 };
 
 /**
- * Finds how far every sheet is pushed back and dimmed again and brings it up
- * to date. Also run when a sheet's props change, which is when the last stacked
- * sheet can go, to put the others back.
+ * Finds how far every sheet is pushed back and dimmed again, and how low each
+ * stacked sheet stops, and brings them up to date. Also run when a sheet's
+ * props change, which is when the last stacked sheet can go, to put the others
+ * back, or the levels change.
  */
 export const applyStacks = () => {
   const participants = sheets.filter(isParticipant);
+  const beneathOf = new Map<StackSheet, StackSheet[]>();
+  for (const sheet of participants) {
+    if (isStacked(sheet)) {
+      beneathOf.set(sheet, sheetsBeneath(sheet, participants));
+    }
+  }
+  for (const sheet of sheets) {
+    if (!isStacked(sheet)) {
+      sheet.setStackDrop(0);
+    } else if (beneathOf.has(sheet)) {
+      sheet.setStackDrop(stackDrop(sheet, beneathOf.get(sheet)!.length));
+    }
+    // A stacked sheet not laid out yet keeps its first guess, so one that
+    // opens over open sheets doesn't open taller and then settle lower.
+  }
   // How open the sheets beneath each stacked sheet are, which dim the
   // background already.
   const openBeneath = new Map<StackSheet, number>();
   for (const sheet of sheets) {
     const open = openProgress(sheet);
-    for (const above of follow(sheet, participants)) {
+    for (const above of follow(sheet, participants, beneathOf)) {
       openBeneath.set(above, Math.max(openBeneath.get(above) ?? 0, open));
     }
   }

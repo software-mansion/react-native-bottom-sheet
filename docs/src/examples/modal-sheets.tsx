@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { BottomSheetProvider } from '@swmansion/react-native-bottom-sheet';
 
 import {
   ControlGroup,
@@ -302,7 +303,8 @@ export const StackedExample = interactiveExample(
     return (
       <Example
         stage={
-          <>
+          // A provider of its own, so only this example's sheets stack.
+          <BottomSheetProvider stacked={stacked}>
             <StageContent>
               <StageButton label="Open sheet" onPress={() => setFirst(2)} />
             </StageContent>
@@ -310,7 +312,6 @@ export const StackedExample = interactiveExample(
               detents={[0, 200, 340]}
               index={first}
               onIndexChange={setFirst}
-              scrimColor="rgba(0, 0, 0, 0.25)"
               surfaceColor="var(--example-tint-blue)"
             >
               <SheetBody title="First sheet">
@@ -322,11 +323,9 @@ export const StackedExample = interactiveExample(
               </SheetBody>
             </StageSheet>
             <StageSheet
-              stacked={stacked}
               detents={[0, 200, 340]}
               index={second}
               onIndexChange={setSecond}
-              scrimColor="rgba(0, 0, 0, 0.25)"
               surfaceColor="var(--example-tint-green)"
             >
               <SheetBody title="Second sheet">
@@ -336,7 +335,7 @@ export const StackedExample = interactiveExample(
                 </SheetText>
               </SheetBody>
             </StageSheet>
-          </>
+          </BottomSheetProvider>
         }
         controls={
           <>
@@ -357,7 +356,7 @@ export const StackedExample = interactiveExample(
             </ControlGroup>
           </>
         }
-        code={`<>
+        code={`<BottomSheetProvider${stacked ? ' stacked' : ''}>
   <ModalBottomSheet
     detents={[0, 200, 340]}
     index={first}
@@ -365,14 +364,14 @@ export const StackedExample = interactiveExample(
   >
     {/* First sheet */}
   </ModalBottomSheet>
-  <ModalBottomSheet${stacked ? '\n    stacked' : ''}
+  <ModalBottomSheet
     detents={[0, 200, 340]}
     index={second}
     onIndexChange={setSecond}
   >
     {/* Second sheet */}
   </ModalBottomSheet>
-</>;`}
+</BottomSheetProvider>;`}
       />
     );
   },

@@ -7,7 +7,8 @@ import { beforeAll, describe, expect, mock, test } from 'bun:test';
 mock.module('react-native', () => ({
   I18nManager: { isRTL: false, doLeftAndRightSwapInRTL: true },
   Platform: { OS: 'ios' },
-  processColor: (color: unknown) => color,
+  // Bun shares module mocks across test files, so this matches theirs.
+  processColor: (color: unknown) => (color === 'nope' ? null : color),
   StyleSheet: { flatten: (style: unknown) => style },
 }));
 
@@ -137,6 +138,7 @@ describe('web placement', () => {
       config: null,
       hostHeight: 900,
       statusBarOverlap: 0,
+      stackDrop: 0,
       widestCardInsets: noInsets,
       lastReportedError: null,
       emit: () => {},
@@ -164,6 +166,7 @@ describe('web placement', () => {
       config: null,
       hostHeight: 900,
       statusBarOverlap: 0,
+      stackDrop: 0,
       widestCardInsets: noInsets,
       lastReportedError: null,
       emit: () => {},
@@ -191,6 +194,7 @@ describe('web placement', () => {
       config: null,
       hostHeight: 900,
       statusBarOverlap: 0,
+      stackDrop: 0,
       widestCardInsets: noInsets,
       lastReportedError: null,
       emit: () => {},

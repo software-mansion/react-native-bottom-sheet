@@ -1,5 +1,6 @@
 package com.swmansion.reactnativebottomsheet.host
 
+import android.graphics.Color
 import android.view.View
 import com.swmansion.reactnativebottomsheet.BottomSheetCardClipLayout
 import com.swmansion.reactnativebottomsheet.BottomSheetCardShadowView
@@ -74,8 +75,29 @@ internal class Card(
     )
   }
 
-  /** Dims the card while stacked sheets cover it, in 0-1. */
-  fun setStackDim(value: Float) = clipContainer.setDim(value)
+  /**
+   * Dims the card while stacked sheets cover it: [color], faded by [opacity], and [overColor],
+   * faded by [overOpacity], drawn over it while a deeper dim fades in. Null clears either.
+   */
+  fun setStackDim(color: Int?, opacity: Float, overColor: Int?, overOpacity: Float) =
+    clipContainer.setDim(
+      color ?: Color.TRANSPARENT,
+      if (color == null) 0f else opacity,
+      overColor ?: Color.TRANSPARENT,
+      if (overColor == null) 0f else overOpacity,
+    )
+
+  // How far a stacked sheet above moves the card up, or down when negative, while it pushes it back
+  // without scaling it, so no pivot can carry the move. The card and its shadows move inside the
+  // sheet container, whose translation stays the sheet's position.
+  private var stackShift = 0f
+
+  fun setStackShift(shift: Float) {
+    if (shift == stackShift) return
+    stackShift = shift
+    clipContainer.translationY = -shift
+    updateCardGeometry()
+  }
 
   /** The card's left and right edges at a sheet position, in sheet-container coordinates. */
   fun cardSidesAt(position: Float): Pair<Float, Float> {
@@ -164,13 +186,20 @@ internal class Card(
     if (split >= shadowTop.edgeBand && shapeHeight >= cardBottom) {
       // Both copies are drawn at the container's height, which only changes with the layout.
       // The join is far enough from both edges that the copies match there.
-      shadowTop.place(cardLeft, cardRight, shapeHeight, 0f, Float.NEGATIVE_INFINITY, split)
+      shadowTop.place(
+        cardLeft,
+        cardRight,
+        shapeHeight,
+        -stackShift,
+        Float.NEGATIVE_INFINITY,
+        split - stackShift,
+      )
       shadowBottom.place(
         cardLeft,
         cardRight,
         shapeHeight,
-        round(cardBottom - shapeHeight),
-        split,
+        round(cardBottom - shapeHeight) - stackShift,
+        split - stackShift,
         Float.POSITIVE_INFINITY,
       )
     } else {
@@ -179,7 +208,7 @@ internal class Card(
         cardLeft,
         cardRight,
         cardBottom,
-        0f,
+        -stackShift,
         Float.NEGATIVE_INFINITY,
         Float.POSITIVE_INFINITY,
       )
@@ -205,7 +234,7 @@ internal class Card(
   fun cardContains(x: Float, y: Float): Boolean =
     clipContainer.cardContains(
       x - state.sheetContainer.left - state.sheetContainer.translationX,
-      y - state.sheetContainer.top - state.sheetContainer.translationY,
+      y - state.sheetContainer.top - state.sheetContainer.translationY + stackShift,
     )
 
   fun layoutSheetChildren(containerWidth: Int, containerHeight: Int) {

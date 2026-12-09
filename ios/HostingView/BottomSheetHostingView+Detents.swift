@@ -82,12 +82,12 @@ extension BottomSheetHostingView {
   }
 
   /// The tallest the card may get at a detent: the available height, less the
-  /// peek for a stacked sheet on the default top inset. Its card then stops
-  /// below the edge of the sheet it covers, as native iOS sheets do, while its
-  /// percentages still match those of the sheet beneath.
+  /// drop for a stacked sheet on the default top inset. Its card then stops
+  /// below the edges of the sheets it covers, as native iOS sheets do, while
+  /// its percentages still match those of the sheet beneath.
   private func tallestCardHeight(for spec: RawDetentSpec) -> CGFloat {
     let available = availableCardHeight(for: spec)
-    return stacked && spec.insets.top == nil ? max(0, available - stackPeek) : available
+    return stacked && spec.insets.top == nil ? max(0, available - stackDrop) : available
   }
 
   /// The natively measured inset of the content region: the gap between the

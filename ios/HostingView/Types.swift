@@ -33,6 +33,21 @@ struct RawDetentSpec: Equatable {
   let widestCard: Bool
 }
 
+/// How a stacked sheet pushes back one of the sheets beneath it, from the
+/// provider's `stackLevels`.
+struct StackLevel: Equatable {
+  /// How far the pushed card's edge peeks out above the sheet in front of it.
+  let peek: CGFloat
+  /// How much narrower the pushed card is drawn, across both sides.
+  let widthInset: CGFloat
+  /// What the pushed card is dimmed with, possibly a dynamic color.
+  let dimColor: UIColor
+
+  /// What a stacked sheet without levels pushes by: one sheet, as native iOS
+  /// sheets show. JS always passes at least one; this guards a missing prop.
+  static let fallback = StackLevel(peek: 10, widthInset: 32, dimColor: UIColor(white: 0, alpha: 0.12))
+}
+
 struct PendingSnapRequest {
   let index: Int
   let velocity: CGFloat

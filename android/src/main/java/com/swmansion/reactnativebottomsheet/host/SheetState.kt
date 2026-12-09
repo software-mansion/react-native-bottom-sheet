@@ -85,6 +85,10 @@ internal class SheetState(val hostView: ViewGroup, val sheetContainer: BottomShe
   // Whether this modal sheet pushes back the open modal sheets beneath it.
   var stacked = false
 
+  // How much lower a stacked sheet's card stops below the default top inset, in px: the peeks of
+  // the sheets beneath it, so their edges show. Kept by the stack.
+  var stackDrop = 0f
+
   val closedIndex: Int?
     get() = detentSpecs.indexOfFirst { it.position == 0f }.takeIf { it >= 0 }
 
@@ -144,13 +148,13 @@ internal class SheetState(val hostView: ViewGroup, val sheetContainer: BottomShe
   fun availableCardHeight(spec: RawDetentSpec): Float =
     (height - (spec.insets.top ?: statusBarOverlapPx) - spec.insets.bottom).coerceAtLeast(0f)
 
-  // The tallest the card may get at a detent: the available height, less the peek for a stacked
-  // sheet on the default top inset. Its card then stops below the edge of the sheet it covers, as
-  // native iOS sheets do, while its percentages still match those of the sheet beneath.
+  // The tallest the card may get at a detent: the available height, less the stack's drop for a
+  // stacked sheet on the default top inset. Its card then stops below the edges of the sheets it
+  // covers, as native iOS sheets do, while its percentages still match those of the sheet beneath.
   fun tallestCardHeight(spec: RawDetentSpec): Float {
     val available = availableCardHeight(spec)
     return if (stacked && spec.insets.top == null) {
-      (available - STACK_PEEK * density).coerceAtLeast(0f)
+      (available - stackDrop).coerceAtLeast(0f)
     } else {
       available
     }

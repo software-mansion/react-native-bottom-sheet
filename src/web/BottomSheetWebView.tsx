@@ -25,6 +25,7 @@ type BottomSheetViewProps = NativeProps & {
 
 const DEFAULT_CORNER_RADII = [0, 0, 0, 0];
 const DEFAULT_SHADOWS: NonNullable<NativeProps['surfaceShadows']> = [];
+const DEFAULT_STACK_LEVELS: NonNullable<NativeProps['stackLevels']> = [];
 
 // React Native for Web views render DOM elements, and their refs resolve to
 // them.
@@ -58,6 +59,7 @@ export const BottomSheetView = (props: BottomSheetViewProps) => {
     windowOverlay = false,
     openOrder = 0,
     stacked = false,
+    stackLevels = DEFAULT_STACK_LEVELS,
     hasCloseRequestHandler,
     scrollExpandCoordination,
     scrollCollapseCoordination,
@@ -91,6 +93,7 @@ export const BottomSheetView = (props: BottomSheetViewProps) => {
   const surfaceRef = useRef<ViewInstance>(null);
   const contentRef = useRef<ViewInstance>(null);
   const stackDimRef = useRef<ViewInstance>(null);
+  const stackDimOverRef = useRef<ViewInstance>(null);
   // Detents that fail validation are found while measuring, outside render.
   // Rethrow them during render so error boundaries see them, as the native
   // hosts raise them as fatal errors.
@@ -127,6 +130,7 @@ export const BottomSheetView = (props: BottomSheetViewProps) => {
     const surfaceElement = asElement(surfaceRef.current);
     const content = asElement(contentRef.current);
     const stackDim = asElement(stackDimRef.current);
+    const stackDimOver = asElement(stackDimOverRef.current);
     if (
       !host ||
       !scrim ||
@@ -136,7 +140,8 @@ export const BottomSheetView = (props: BottomSheetViewProps) => {
       !shadow ||
       !surfaceElement ||
       !content ||
-      !stackDim
+      !stackDim ||
+      !stackDimOver
     ) {
       return;
     }
@@ -150,6 +155,7 @@ export const BottomSheetView = (props: BottomSheetViewProps) => {
       surface: surfaceElement,
       content,
       stackDim,
+      stackDimOver,
     });
     return () => controller.detach();
   }, [controller, isMounted]);
@@ -177,6 +183,7 @@ export const BottomSheetView = (props: BottomSheetViewProps) => {
       openOrder,
       windowOverlay,
       stacked,
+      stackLevels,
       scrollExpandCoordination,
       scrollCollapseCoordination,
       settleDuration: settleDuration ?? 0,
@@ -244,6 +251,11 @@ export const BottomSheetView = (props: BottomSheetViewProps) => {
           <View ref={contentRef}>{sheetContent}</View>
           <View
             ref={stackDimRef}
+            style={[StyleSheet.absoluteFill, styles.stackDim]}
+            pointerEvents="none"
+          />
+          <View
+            ref={stackDimOverRef}
             style={[StyleSheet.absoluteFill, styles.stackDim]}
             pointerEvents="none"
           />

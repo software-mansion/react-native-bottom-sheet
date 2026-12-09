@@ -154,6 +154,20 @@ using namespace facebook::react;
     [self updatePortalHost];
   }
 
+  // Pushed unconditionally (the host dedups), as the codegen struct may lack
+  // operator==. Before `stacked`, whose first drop reads them.
+  {
+    NSMutableArray<NSDictionary *> *levels = [NSMutableArray new];
+    for (const auto &level : newViewProps.stackLevels) {
+      [levels addObject:@{
+        @"peek" : @(level.peek),
+        @"widthInset" : @(level.widthInset),
+        @"dimColor" : RCTUIColorFromSharedColor(level.dimColor) ?: [UIColor colorWithWhite:0 alpha:0.12],
+      }];
+    }
+    [_sheetView setStackLevels:levels];
+  }
+
   // Compared against native state, which recycling resets.
   if (newViewProps.stacked != _sheetView.stacked) {
     _sheetView.stacked = newViewProps.stacked;
@@ -584,6 +598,7 @@ using namespace facebook::react;
   [_sheetView setWindowOverlay:NO];
   [_sheetView setOpenOrder:0];
   _sheetView.stacked = NO;
+  [_sheetView setStackLevels:@[]];
   [self restoreInlinePresentation];
   [_portalHost setSheet:self isModal:NO];
   _portalHost = nil;

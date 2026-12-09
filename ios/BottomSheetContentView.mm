@@ -125,6 +125,11 @@
   _impl.openOrder = openOrder;
 }
 
+- (void)setStackLevels:(NSArray<NSDictionary *> *)levels
+{
+  [_impl setStackLevels:levels];
+}
+
 - (void)setDetents:(NSArray<NSDictionary *> *)raw
 {
   [_impl setDetents:raw];

@@ -10,6 +10,8 @@ export type CaseKey =
   | 'window-overlay-modal'
   | 'window-overlay-nested'
   | 'stacked-sheets'
+  | 'stacked-sheets-custom'
+  | 'native-stacked-sheets'
   | 'window-overlay-full-height-list'
   | 'window-overlay-keyboard-input'
   | 'close-request'
@@ -99,8 +101,18 @@ export const DEMO_CASES: DemoCase[] = [
   },
   {
     key: 'stacked-sheets',
-    title: 'Stacked sheets',
+    title: 'Stacked sheets (default)',
     href: '/stacked-sheets',
+  },
+  {
+    key: 'stacked-sheets-custom',
+    title: 'Stacked sheets (custom levels)',
+    href: '/stacked-sheets-custom',
+  },
+  {
+    key: 'native-stacked-sheets',
+    title: 'Native stacked sheets (iOS)',
+    href: '/native-stacked-sheets',
   },
   {
     key: 'window-overlay-full-height-list',

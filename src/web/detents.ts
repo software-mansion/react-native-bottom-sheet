@@ -3,7 +3,6 @@
 import { CONTENT_HEIGHT_MARKER_NATIVE_ID } from '../bottomSheetUtils';
 import { placeCard } from '../cardPlacement';
 import { clamp, OVERDRAG_LIMIT } from './dom';
-import { STACK_PEEK } from './stacking';
 import type {
   BottomSheetWebCallbacks,
   BottomSheetWebConfig,
@@ -30,6 +29,8 @@ export type DetentsHost = {
   readonly hostHeight: number;
   readonly statusBarOverlap: number;
   readonly widestCardInsets: SideInsets;
+  /** How much lower a stacked sheet's card stops below the default top inset. */
+  readonly stackDrop: number;
   lastReportedError: string | null;
   emit(event: (callbacks: BottomSheetWebCallbacks) => void): void;
 };
@@ -52,9 +53,9 @@ const availableCardHeight = (
 
 /**
  * The tallest the card may get at a detent: the `available` height, less the
- * peek for a stacked sheet on the default top inset. Its card then stops below
- * the edge of the sheet it covers, as native iOS sheets do, while its
- * percentages still match those of the sheet beneath.
+ * stack's drop for a stacked sheet on the default top inset. Its card then
+ * stops below the edges of the sheets it covers, as native iOS sheets do,
+ * while its percentages still match those of the sheets beneath.
  */
 const tallestCardHeight = (
   host: DetentsHost,
@@ -62,7 +63,7 @@ const tallestCardHeight = (
   available: number
 ) =>
   host.config?.stacked === true && spec.usesStatusBarTopInset
-    ? Math.max(0, available - STACK_PEEK)
+    ? Math.max(0, available - host.stackDrop)
     : available;
 
 /**

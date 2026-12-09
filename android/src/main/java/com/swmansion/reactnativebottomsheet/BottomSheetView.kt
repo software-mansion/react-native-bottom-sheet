@@ -34,6 +34,7 @@ import com.swmansion.reactnativebottomsheet.closerequest.CloseRequestInputState
 import com.swmansion.reactnativebottomsheet.closerequest.OverlayCloseRequestController
 import com.swmansion.reactnativebottomsheet.closerequest.PortalCloseRequestController
 import com.swmansion.reactnativebottomsheet.closerequest.findActivity
+import com.swmansion.reactnativebottomsheet.host.StackLevel
 
 /**
  * Fabric-mounted bottom-sheet view. It is a thin coordinator around a single [BottomSheetHostView]
@@ -218,6 +219,8 @@ class BottomSheetView(context: Context) : ReactViewGroup(context), LifecycleEven
   fun setStacked(value: Boolean) {
     host.stacked = value
   }
+
+  internal fun setStackLevels(levels: List<StackLevel>) = host.setStackLevels(levels)
 
   fun setOpenOrder(value: Int) {
     if (value == openOrder) return

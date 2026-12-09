@@ -58,6 +58,10 @@ NS_ASSUME_NONNULL_BEGIN
 // reads: whether it is in the window overlay, and when it last opened.
 - (void)setWindowOverlay:(BOOL)windowOverlay;
 - (void)setOpenOrder:(NSInteger)openOrder;
+// How a stacked sheet pushes back the sheets beneath it, nearest first:
+// dictionaries of peek, widthInset and a dimColor UIColor (possibly dynamic).
+// Empty on a sheet that isn't stacked.
+- (void)setStackLevels:(NSArray<NSDictionary *> *)levels;
 - (void)setScrimColor:(UIColor *_Nullable)color;
 - (void)setScrimAccessibilityLabel:(NSString *_Nullable)label;
 // Physical corner radii of the card (top-left, top-right, bottom-right,

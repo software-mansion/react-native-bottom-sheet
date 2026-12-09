@@ -21,7 +21,7 @@ import {
   BottomSheetSurfaceView,
 } from './BottomSheetHostViews';
 import type { NativeProps } from './BottomSheetNativeComponent';
-import { Portal } from './BottomSheetProvider';
+import { Portal, useStackLevels } from './BottomSheetProvider';
 import { isLayoutRTL } from './layoutDirection';
 import {
   crowdedInsetsWarning,
@@ -161,9 +161,9 @@ export interface BottomSheetProps {
   /**
    * The minimum space between the card’s top and the host’s top, in points,
    * at every detent. Defaults to the part of the status bar that overlaps the
-   * host, so the card stops below it (a `stacked` modal sheet's card stops 10
-   * points lower still); pass a lower value, or `0`, to go under the status
-   * bar.
+   * host, so the card stops below it (a modal sheet in a `stacked` provider
+   * stops lower still, so the edges of the sheets beneath it show); pass a lower
+   * value, or `0`, to go under the status bar.
    *
    * @default The part of the status bar that overlaps the host.
    */
@@ -293,8 +293,6 @@ type ModalOnlyBottomSheetProps = {
    * instead of the `BottomSheetProvider` portal.
    */
   windowOverlay?: boolean;
-  /** Internal flag used by `ModalBottomSheet`. */
-  stacked?: boolean;
   /** Scrim color used by `ModalBottomSheet`. */
   scrimColor?: ColorValue;
   /** Scrim dismiss-control label used by `ModalBottomSheet`. */
@@ -333,7 +331,6 @@ export const BottomSheet = (props: BottomSheetProps) => {
     wrapNativeView,
     modal = false,
     windowOverlay = false,
-    stacked = false,
     scrollCoordination,
     scrimColor,
     scrimAccessibilityLabel,
@@ -345,6 +342,10 @@ export const BottomSheet = (props: BottomSheetProps) => {
   const resolvedCollapseCoordination =
     typeof coordination === 'string' ? coordination : coordination.collapse;
   const usesWindowOverlay = modal && windowOverlay;
+  // A provider that sets `stacked` stacks every modal sheet within it,
+  // `windowOverlay` ones included.
+  const stack = useStackLevels();
+  const isStacked = modal && stack !== null;
   // All real geometry — the sheet's frame, the content wrapper's bounds, and
   // the default top inset (the overlapping status-bar inset) — is measured
   // natively from the window the sheet actually lives in and flows into the
@@ -519,7 +520,8 @@ export const BottomSheet = (props: BottomSheetProps) => {
           modal={modal}
           windowOverlay={usesWindowOverlay}
           openOrder={openOrder}
-          stacked={modal && stacked}
+          stacked={isStacked}
+          stackLevels={isStacked ? stack.levels : undefined}
           hasCloseRequestHandler={hasCloseRequestHandler}
           scrollExpandCoordination={
             SCROLL_COORDINATION_LEVEL[resolvedExpandCoordination]
@@ -531,7 +533,11 @@ export const BottomSheet = (props: BottomSheetProps) => {
           settleDuration={
             settleDuration === undefined ? 0 : settleDuration / 1000
           }
-          scrimColor={scrimColor}
+          scrimColor={
+            // In a stacked provider, a sheet without its own scrim color dims
+            // the background as native iOS sheets do.
+            scrimColor ?? (isStacked ? stack.scrimColor : undefined)
+          }
           // An empty label would leave the button unlabeled, so it falls back too.
           scrimAccessibilityLabel={scrimAccessibilityLabel || 'Dismiss'}
           surfaceCornerRadii={cornerRadii}

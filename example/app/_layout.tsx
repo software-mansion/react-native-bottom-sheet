@@ -4,12 +4,15 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BottomSheetProvider } from '@swmansion/react-native-bottom-sheet';
 
+import { useDemoStacking } from '../src/stackLevelsStore';
+
 export default function RootLayout() {
+  const { stacked, stackLevels } = useDemoStacking();
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <KeyboardProvider preload={false}>
-        <BottomSheetProvider>
+        <BottomSheetProvider stacked={stacked} stackLevels={stackLevels}>
           <Stack
             screenOptions={{
               contentStyle: { backgroundColor: 'white' },
@@ -17,6 +20,26 @@ export default function RootLayout() {
             }}
           >
             <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="native-stacked-sheets"
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen
+              name="native-stacked-sheet"
+              options={({ route }) => ({
+                presentation: 'formSheet',
+                headerShown: false,
+                sheetGrabberVisible: true,
+                // Native medium and large detents; the push picks the first.
+                sheetAllowedDetents: [0.5, 1],
+                sheetInitialDetentIndex:
+                  (route.params as { detent?: string } | undefined)?.detent ===
+                  'medium'
+                    ? 0
+                    : 1,
+                contentStyle: { backgroundColor: 'transparent' },
+              })}
+            />
             <Stack.Screen
               name="scrim-pressables"
               options={{ title: 'Scrim press isolation', headerShown: false }}

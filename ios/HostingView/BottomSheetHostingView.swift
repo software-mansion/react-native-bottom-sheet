@@ -140,12 +140,29 @@ public final class BottomSheetHostingView: UIView {
   public var stacked: Bool = false {
     didSet {
       if stacked != oldValue {
+        // Until the stack is first applied, a stacked sheet stops as low as
+        // with one sheet beneath, so it doesn't open taller and then settle.
+        stackDrop = stacked ? resolvedStackLevels[0].peek : 0
         // It changes how tall the card may get, which bounds the detents.
         setNeedsLayout()
         updateStackRegistration()
       }
     }
   }
+
+  /// How a stacked sheet pushes back the sheets beneath it, nearest first.
+  /// Empty on a sheet that isn't stacked.
+  var stackLevels: [StackLevel] = [] {
+    didSet {
+      if stackLevels != oldValue {
+        Self.updateStacks()
+      }
+    }
+  }
+
+  /// How much lower a stacked sheet's card stops below the default top inset,
+  /// so the edges of the sheets beneath it show. Kept by the stack.
+  var stackDrop: CGFloat = 0
 
   /// When the sheet last opened, relative to other sheets.
   public var openOrder: Int = 0 {
@@ -172,11 +189,23 @@ public final class BottomSheetHostingView: UIView {
   /// When the candidates' springs that the running stack animation follows
   /// started, so it is rebuilt only when one starts or ends.
   var stackAnimationSprings: [CFTimeInterval] = []
+  /// The pushes the running stack animation was built from, so it is rebuilt
+  /// when they change mid-flight, as when the levels do.
+  var stackAnimationPushes: [StackPush] = []
+  /// How each stacked sheet above that pushes this one back does so, which the
+  /// dimming reads on every frame.
+  var stackPushes: [StackPush] = []
+  /// The color the card was last dimmed with, kept while it closes beneath
+  /// the sheets above, so its dim fades with them.
+  var stackLastDimColor: UIColor?
   /// The `stacked` sheets above this one, which push it back and dim it.
   var stackAbove: [BottomSheetHostingView] = []
   /// Dims the card while stacked sheets cover it. A layer of the clipping
   /// container, above the surface and content, so it is cut to the card.
   let stackDimLayer = CALayer()
+  /// Crossfades in over `stackDimLayer` with the level of a sheet above that
+  /// is opening or closing over the one already dimming the card.
+  let stackOverDimLayer = CALayer()
   public let sheetContainer = UIView()
   let clipContainer = CardClipView()
   /// Casts the card's shadows. A sibling below the clipping container, so the
@@ -318,6 +347,11 @@ public final class BottomSheetHostingView: UIView {
     // Above the surface and content, whatever order Fabric mounts them in.
     stackDimLayer.zPosition = 1
     clipContainer.layer.addSublayer(stackDimLayer)
+    stackOverDimLayer.backgroundColor = UIColor.black.cgColor
+    stackOverDimLayer.opacity = 0
+    // Added after it at the same z, so it draws over it.
+    stackOverDimLayer.zPosition = 1
+    clipContainer.layer.addSublayer(stackOverDimLayer)
 
     panGesture = SheetPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
     panGesture.delegate = self
@@ -423,6 +457,7 @@ public final class BottomSheetHostingView: UIView {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     stackDimLayer.frame = sheetContainer.bounds
+    stackOverDimLayer.frame = sheetContainer.bounds
     CATransaction.commit()
     // From the model translation: mid-settle the card animation drives the
     // presented geometry and the model already holds the target.
