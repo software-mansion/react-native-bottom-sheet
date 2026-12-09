@@ -138,6 +138,16 @@ public final class BottomSheetHostingView: UIView {
 
   public let sheetContainer = UIView()
   let clipContainer = CardClipView()
+  weak var bottomAnchoredContentView: UIView?
+  var bottomAnchorTopInsets: [CGFloat] = []
+  let bottomAnchorViewport = UIView()
+
+  var cardContentViews: [UIView] {
+    let children = clipContainer.subviews
+    guard let anchored = bottomAnchoredContentView else { return children }
+    return children.map { $0 === bottomAnchorViewport ? anchored : $0 }
+  }
+
   /// Casts the card's shadows. A sibling below the clipping container, so the
   /// clip never cuts the shadows.
   let shadowView = UIView()
@@ -220,6 +230,9 @@ public final class BottomSheetHostingView: UIView {
   /// The settle animation the card is following, kept so the content's keyframes
   /// can be rebuilt when a layout moves the content mid-settle.
   var cardSettleAnimation: CAKeyframeAnimation?
+  var animatedWidth: CGFloat = 0
+  var animatedBias: CGFloat = 0
+  var animatedMaxWidth: CGFloat = 0
   /// The centers and sizes that the running content keyframes were built from.
   var contentAnimationLayouts: [CGRect] = []
 
@@ -360,6 +373,8 @@ public final class BottomSheetHostingView: UIView {
     // presented geometry and the model already holds the target.
     applyCardGeometry(forPosition: maxHeight - sheetContainer.transform.ty)
 
+    refreshCardAnimations()
+
     // Report fresh native geometry so the component layer can push the content
     // wrapper's target size (and the overlay frame) into the shadow tree.
     eventDelegate?.bottomSheetHostingViewDidLayout(self)
@@ -400,11 +415,15 @@ public final class BottomSheetHostingView: UIView {
     updateScrim()
   }
 
-  /// The card as it is drawn, in host coordinates. Mid-settle the translation
-  /// comes from the spring instead of the presentation layer, which lags one
-  /// commit behind right after a snap starts. The container's transform is
-  /// translation-only.
+  /// Use the rendered clip when available. Before Core Animation publishes
+  /// its first presentation tree, reconstruct it from the settle clock.
   var presentedCardFrame: CGRect {
+    if bottomAnchoredContentView != nil, activeSpring != nil, clipContainer.layer.animation(forKey: Self.cardBoundsAnimationKey) != nil,
+       let clip = clipContainer.layer.presentation(),
+       let host = layer.presentation()
+    {
+      return clip.convert(clip.bounds, to: host)
+    }
     let ty = currentTranslationY
     let size = sheetContainer.bounds.size
     let center = sheetContainer.center
@@ -441,9 +460,53 @@ public final class BottomSheetHostingView: UIView {
       return scrimView.hitTest(scrimPoint, with: event)
     }
 
+    if bottomAnchoredContentView != nil, activeSpring != nil {
+      return presentedTarget(at: point, event: event)
+    }
     let containerPoint = convert(point, to: sheetContainer)
     guard sheetContainer.bounds.contains(containerPoint) else { return nil }
     return sheetContainer.hitTest(containerPoint, with: event)
+  }
+
+  func presentedTarget(at point: CGPoint, event: UIEvent?) -> UIView? {
+    let ty = currentTranslationY
+    let card = cardRect(forPosition: sheetContainerHeight - ty)
+    let local = CGPoint(x: point.x - sheetContainer.center.x + sheetContainer.bounds.midX,
+                        y: point.y - sheetContainer.center.y + sheetContainer.bounds.midY - ty)
+    guard presentedCardContains(point) else { return nil }
+    let disabled = isContentInteractionDisabled
+    if disabled {
+      setContentInteractionEnabled(true)
+    }
+    defer {
+      if disabled {
+        setContentInteractionEnabled(false)
+      }
+    }
+    for child in cardContentViews.reversed() {
+      if let host = layer.presentation(), let rendered = child.layer.presentation() {
+        if child === bottomAnchoredContentView, let viewport = bottomAnchorViewport.layer.presentation(),
+           !viewport.bounds.contains(viewport.convert(point, from: host))
+        {
+          continue
+        }
+        if let hit = child.hitTest(rendered.convert(point, from: host), with: event) {
+          return hit
+        }
+        continue
+      }
+      if child === bottomAnchoredContentView,
+         !bottomAnchorBounds(in: card, position: sheetContainerHeight - ty).contains(local)
+      {
+        continue
+      }
+      let transform = childToSheet(child, card: card)
+      guard transform.a > 0 else { continue }
+      if let hit = child.hitTest(local.applying(transform.inverted()), with: event) {
+        return hit
+      }
+    }
+    return sheetContainer
   }
 
   public func setDetents(_ raw: [NSDictionary]) {
@@ -505,7 +568,22 @@ public final class BottomSheetHostingView: UIView {
     if hasLaidOut, rawDetentSpecs.last != previousTallestDetent || widestCardChanged {
       isContentRegionChangePending = true
     }
+    let anchorInsets = entries.map {
+      CGFloat(truncating: $0["contentClipTopInset"] as? NSNumber ?? 0)
+    }
+    let resolvedAnchorInsets = anchorInsets.contains { $0 > 0 } ? anchorInsets : []
+    let anchorInsetsChanged = bottomAnchorTopInsets != resolvedAnchorInsets
+    bottomAnchorTopInsets = resolvedAnchorInsets
     refreshDetentsFromLayout()
+    if bottomAnchoredContentView != nil, anchorInsetsChanged {
+      applyCardGeometry(forPosition: sheetContainerHeight - sheetContainer.transform.ty)
+      refitScrollIndicators()
+      if let cardSettleAnimation {
+        addCardAnimations(matching: cardSettleAnimation)
+      }
+    } else {
+      refreshCardAnimations()
+    }
     // Set once the detents are re-resolved, so the scrim isn’t repainted
     // against the previous ones.
     scrimOpacities = entries.map { CGFloat(truncating: $0["scrimOpacity"] as? NSNumber ?? 1) }
@@ -615,6 +693,29 @@ public final class BottomSheetHostingView: UIView {
     setNeedsLayout()
   }
 
+  public func mountBottomAnchoredContentView(_ childView: UIView, atIndex index: Int) {
+    bottomAnchoredContentView = childView
+    bottomAnchorViewport.clipsToBounds = true
+    bottomAnchorViewport.layer.anchorPoint = .zero
+    bottomAnchorViewport.addSubview(childView)
+    clipContainer.insertSubview(bottomAnchorViewport, at: index)
+    applyCardGeometry(forPosition: sheetContainerHeight - sheetContainer.transform.ty)
+    if let cardSettleAnimation {
+      addCardAnimations(matching: cardSettleAnimation)
+    }
+    refreshContentHeightMarker()
+    setNeedsLayout()
+  }
+
+  public func unmountBottomAnchoredContentView(_ childView: UIView) {
+    if bottomAnchoredContentView === childView {
+      bottomAnchoredContentView = nil
+      bottomAnchorViewport.layer.removeAllAnimations()
+      bottomAnchorViewport.removeFromSuperview()
+    }
+    unmountChildComponentView(childView)
+  }
+
   public func mountSurfaceComponentView(_ childView: UIView, atIndex index: Int) {
     surfaceView = childView
     clipContainer.insertSubview(childView, at: index)
@@ -668,6 +769,11 @@ public final class BottomSheetHostingView: UIView {
     committedContentRegionInset = .nan
     appliedContentRegionInset = .nan
     surfaceView = nil
+    bottomAnchoredContentView?.layer.transform = CATransform3DIdentity
+    bottomAnchoredContentView?.removeFromSuperview()
+    bottomAnchoredContentView = nil
+    bottomAnchorViewport.removeFromSuperview()
+    bottomAnchorTopInsets = []
     sheetContainer.transform = .identity
     scrimView.alpha = 0
     scrimView.isHidden = true

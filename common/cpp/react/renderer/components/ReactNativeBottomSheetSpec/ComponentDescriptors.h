@@ -77,10 +77,12 @@ class BottomSheetViewComponentDescriptor final
   }
 };
 
-// The surface, the content wrapper, and the portal host need no custom initial
-// state, so these mirror the codegen aliases.
+// These components need no custom initial state.
 using BottomSheetSurfaceViewComponentDescriptor =
     ConcreteComponentDescriptor<BottomSheetSurfaceViewShadowNode>;
+
+using BottomSheetBottomAnchoredContentViewComponentDescriptor =
+    ConcreteComponentDescriptor<BottomSheetBottomAnchoredContentViewShadowNode>;
 
 using BottomSheetContentWrapperViewComponentDescriptor =
     ConcreteComponentDescriptor<BottomSheetContentWrapperViewShadowNode>;

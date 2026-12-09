@@ -15,6 +15,7 @@ export type CaseKey =
   | 'modal-scroll-view'
   | 'draggable-grabber'
   | 'modal-flat-list'
+  | 'bottom-anchored-content'
   | 'fixed-detent-scroll-view'
   | 'keyboard-content-detent'
   | 'keyboard-aware-list'
@@ -125,6 +126,11 @@ export const DEMO_CASES: DemoCase[] = [
     key: 'modal-flat-list',
     title: 'Modal with FlatList',
     href: '/modal-flat-list',
+  },
+  {
+    key: 'bottom-anchored-content',
+    title: 'Bottom-anchored content',
+    href: '/bottom-anchored-content',
   },
   {
     key: 'fixed-detent-scroll-view',

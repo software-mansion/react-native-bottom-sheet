@@ -130,6 +130,7 @@
       "componentProvider": {
         "BottomSheetView": "BottomSheetComponentView",
         "BottomSheetSurfaceView": "BottomSheetSurfaceComponentView",
+        "BottomSheetBottomAnchoredContentView": "BottomSheetBottomAnchoredContentComponentView",
         "BottomSheetContentWrapperView": "BottomSheetContentWrapperComponentView",
         "BottomSheetPortalHostView": "BottomSheetPortalHostComponentView"
       }

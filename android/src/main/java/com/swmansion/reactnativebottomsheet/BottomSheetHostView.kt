@@ -133,6 +133,7 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
   private val detents: Detents =
     Detents(
       state,
+      card,
       clipContainer,
       scrim,
       contentRegion,
@@ -199,15 +200,26 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
   val sheetChildCount: Int
     get() = clipContainer.childCount
 
-  fun getSheetChildAt(index: Int): View? = clipContainer.getChildAt(index)
+  fun getSheetChildAt(index: Int): View? {
+    val child = clipContainer.getChildAt(index)
+    return if (child is BottomSheetAnchorClipLayout) child.content else child
+  }
 
   fun addSheetChild(child: View, index: Int) {
-    clipContainer.addView(child, index)
+    val hostChild =
+      if (child is BottomSheetBottomAnchoredContentView) {
+        BottomSheetAnchorClipLayout(child)
+      } else {
+        child
+      }
+    clipContainer.addView(hostChild, index)
     detents.refreshContentHeightMarker()
   }
 
   fun removeSheetChildAt(index: Int) {
-    clipContainer.getChildAt(index)?.let(card::resetContentTransform)
+    getSheetChildAt(index)?.let(card::resetContentTransform)
+    val child = clipContainer.getChildAt(index)
+    if (child is BottomSheetAnchorClipLayout) child.removeView(child.content)
     clipContainer.removeViewAt(index)
     detents.refreshContentHeightMarker()
   }
@@ -218,7 +230,8 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
     if (child === sheetContainer || child === cardTouchSensor || child === scrimDismissView) {
       super.addView(child, index, params)
     } else {
-      clipContainer.addView(child, index, params)
+      child.layoutParams = params
+      addSheetChild(child, index)
     }
   }
 
@@ -226,16 +239,13 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
     if (view === sheetContainer) {
       super.removeView(view)
     } else {
-      card.resetContentTransform(view)
-      clipContainer.removeView(view)
-      detents.refreshContentHeightMarker()
+      val index = clipContainer.indexOfChild((view.parent as? BottomSheetAnchorClipLayout) ?: view)
+      if (index >= 0) removeSheetChildAt(index)
     }
   }
 
   override fun removeViewAt(index: Int) {
-    clipContainer.getChildAt(index)?.let(card::resetContentTransform)
-    clipContainer.removeViewAt(index)
-    detents.refreshContentHeightMarker()
+    removeSheetChildAt(index)
   }
 
   // MARK: - Layout
@@ -644,10 +654,9 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
     scrim.clearScrimProgress()
     state.suppressScrimForClosingTarget = false
     state.reanchorScrimOpacity = null
-    for (i in 0 until clipContainer.childCount) {
-      card.resetContentTransform(clipContainer.getChildAt(i))
+    for (i in clipContainer.childCount - 1 downTo 0) {
+      removeSheetChildAt(i)
     }
-    clipContainer.removeAllViews()
     stateWrapper = null
     contentRegion.clearShadowOffset()
     card.clearShadowContentTransform()

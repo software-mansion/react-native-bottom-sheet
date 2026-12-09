@@ -4,6 +4,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import com.facebook.react.R
+import com.swmansion.reactnativebottomsheet.BottomSheetAnchorClipLayout
 import com.swmansion.reactnativebottomsheet.BottomSheetCardClipLayout
 import com.swmansion.reactnativebottomsheet.BottomSheetHostView.Companion.CONTENT_HEIGHT_MARKER_NATIVE_ID
 import com.swmansion.reactnativebottomsheet.BottomSheetSurfaceView
@@ -12,6 +13,7 @@ import com.swmansion.reactnativebottomsheet.closerequest.CloseRequestPresentatio
 /** Resolves the detents from props and layout, and keeps the sheet anchored to the result. */
 internal class Detents(
   private val state: SheetState,
+  private val card: Card,
   private val clipContainer: BottomSheetCardClipLayout,
   private val scrim: Scrim,
   private val contentRegion: ContentRegion,
@@ -108,7 +110,11 @@ internal class Detents(
     }
     contentRegion.recomputeNativeGeometry()
     scrim.scrimOpacities = newScrimOpacities
+    val anchorInsets =
+      entries.map { ((it["contentClipTopInset"] as? Number)?.toFloat() ?: 0f) * state.density }
+    val anchorInsetsChanged = card.setAnchorInsets(anchorInsets)
     refreshDetentsFromLayout()
+    if (anchorInsetsChanged) card.updateCardGeometry()
     // The re-resolved detents can change the card's shape at its current position.
     contentRegion.recomputeNativeGeometry()
     if (scrim.scrimOpacities != previousScrimOpacities) scrim.updateScrim()
@@ -449,7 +455,7 @@ internal class Detents(
   private fun findContentView(): ViewGroup? =
     (0 until clipContainer.childCount)
       .map { clipContainer.getChildAt(it) }
-      .firstOrNull { it !== surfaceView } as? ViewGroup
+      .firstOrNull { it !== surfaceView && it !is BottomSheetAnchorClipLayout } as? ViewGroup
 
   private fun findContentHeightMarker(): View? {
     // Always read the marker from the content, never from the surface.

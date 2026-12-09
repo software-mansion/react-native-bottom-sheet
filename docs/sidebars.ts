@@ -8,6 +8,7 @@ const sidebars: SidebarsConfig = {
     'inline-sheets',
     'modal-sheets',
     'surface',
+    'bottom-anchored-content',
     'keyboard-handling',
     'scroll-coordination',
     'detents-and-index',

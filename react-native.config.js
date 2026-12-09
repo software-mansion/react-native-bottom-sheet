@@ -6,6 +6,7 @@ module.exports = {
         componentDescriptors: [
           'BottomSheetViewComponentDescriptor',
           'BottomSheetSurfaceViewComponentDescriptor',
+          'BottomSheetBottomAnchoredContentViewComponentDescriptor',
           'BottomSheetContentWrapperViewComponentDescriptor',
           'BottomSheetPortalHostViewComponentDescriptor',
         ],

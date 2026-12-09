@@ -98,6 +98,10 @@ export default function RootLayout() {
               options={{ title: 'Modal with FlatList', headerShown: false }}
             />
             <Stack.Screen
+              name="bottom-anchored-content"
+              options={{ title: 'Bottom-anchored content', headerShown: false }}
+            />
+            <Stack.Screen
               name="fixed-detent-scroll-view"
               options={{
                 title: 'Fixed detent ScrollView',

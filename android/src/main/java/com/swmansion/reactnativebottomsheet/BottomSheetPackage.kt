@@ -13,6 +13,7 @@ class BottomSheetPackage : ReactPackage {
     listOf(
       BottomSheetViewManager(),
       BottomSheetSurfaceViewManager(),
+      BottomSheetBottomAnchoredContentViewManager(),
       BottomSheetContentWrapperViewManager(),
       BottomSheetPortalHostViewManager(),
     )

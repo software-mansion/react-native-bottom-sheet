@@ -1,0 +1,58 @@
+---
+title: Bottom-anchored content
+---
+
+# Bottom-anchored content
+
+On iOS and Android, `bottomAnchoredContent` on `BottomSheet` or `ModalBottomSheet`
+holds a view that stays at the card's bottom edge while the sheet is dragged and
+while it settles. The native host moves and clips it together with the card, so
+it never falls a frame behind.
+
+```tsx
+<BottomSheet
+  index={index}
+  onIndexChange={setIndex}
+  detents={[0, '50%', '100%']}
+  bottomAnchoredContent={<Footer />}
+>
+  <SheetContent />
+</BottomSheet>
+```
+
+The slot is laid out against the largest detent and keeps that size at every
+detent. Shorter detents clip it from the top, so a list inside keeps the same
+viewport while the sheet moves. The slot is drawn above the
+[surface](surface) and below the regular children, and only the regular
+children determine the height of a `'content'` detent.
+
+On the web the prop is ignored; render the content in the regular children
+there.
+
+## Setting the top edge of the visible content
+
+Set `contentClipTopInset` on an open detent to move the top edge of the visible
+and interactive area of `bottomAnchoredContent` down from the card's top. The
+slot keeps its layout size and its bottom anchor. The native host interpolates
+the edge between detents in step with the card. The default is zero. When
+detents resolve to the same height, the last one at that height supplies the
+inset in both directions.
+
+Use it when a regular child, such as a header, occupies the top of the card
+above content whose layout must stay stable. Unlike an opaque overlay, the clip
+keeps a translucent or blurred surface visible and also limits touches.
+
+```tsx
+<BottomSheet
+  detents={[
+    0,
+    { value: '50%', contentClipTopInset: 48 },
+    { value: '100%', contentClipTopInset: 64 },
+  ]}
+  index={index}
+  onIndexChange={setIndex}
+  bottomAnchoredContent={<Conversation />}
+>
+  <Header />
+</BottomSheet>
+```

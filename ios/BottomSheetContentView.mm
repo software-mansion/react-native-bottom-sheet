@@ -160,6 +160,11 @@
   [_impl setSurfaceShadows:shadows];
 }
 
+- (CGFloat)currentCardLeft
+{
+  return _impl.currentCardLeft;
+}
+
 - (CGFloat)currentContentOffsetX
 {
   return _impl.currentContentOffsetX;
@@ -173,6 +178,11 @@
 - (CGFloat)currentContentScale
 {
   return _impl.currentContentScale;
+}
+
+- (CGFloat)currentCardHeightForBottomAnchor
+{
+  return _impl.currentCardHeightForBottomAnchor;
 }
 
 - (BOOL)isModalAccessibilityActive
@@ -203,6 +213,16 @@
 - (void)unmountSurfaceComponentView:(UIView *)surfaceView
 {
   [_impl unmountSurfaceComponentView:surfaceView];
+}
+
+- (void)mountBottomAnchoredContentView:(UIView *)childView atIndex:(NSInteger)index
+{
+  [_impl mountBottomAnchoredContentView:childView atIndex:index];
+}
+
+- (void)unmountBottomAnchoredContentView:(UIView *)childView
+{
+  [_impl unmountBottomAnchoredContentView:childView];
 }
 
 - (void)resetSheetState
