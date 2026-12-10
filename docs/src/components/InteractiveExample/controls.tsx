@@ -21,6 +21,11 @@ export const hasTouchGestures = () =>
 // The row below the stage. These are plain DOM controls: they belong to the
 // docs page, not to the example.
 
+/** Two controls side by side, to keep a long panel short. */
+export const ControlRow = ({ children }: { children: ReactNode }) => (
+  <div className={styles.controlRow}>{children}</div>
+);
+
 /** A column of the row below the stage. */
 export const ControlGroup = ({ children }: { children: ReactNode }) => (
   <div className={styles.controlGroup}>{children}</div>
@@ -198,6 +203,25 @@ export const Segmented = <Value extends string | number>({
     </Control>
   );
 };
+
+export const ControlButton = ({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) => (
+  <button
+    type="button"
+    className={styles.controlButton}
+    onClick={onClick}
+    disabled={disabled}
+  >
+    {label}
+  </button>
+);
 
 export interface LogEntry {
   id: number;
