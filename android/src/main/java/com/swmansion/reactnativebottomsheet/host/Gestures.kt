@@ -1,10 +1,12 @@
 package com.swmansion.reactnativebottomsheet.host
 
 import android.content.Context
+import android.os.Build
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import com.facebook.react.uimanager.RootView
 import kotlin.math.abs
@@ -320,7 +322,20 @@ internal fun SheetState.endEditing() {
   val inputMethodManager =
     hostView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
   inputMethodManager.hideSoftInputFromWindow(focused.windowToken, 0)
-  focused.clearFocus()
+  // Through API 28, clearing focus in touch mode can refocus the window's first focusable view,
+  // which can be another field. Block descendants for the call, as React Native's `TextInput` does.
+  val root = focused.rootView as? ViewGroup
+  if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P || !focused.isInTouchMode || root == null) {
+    focused.clearFocus()
+    return
+  }
+  val descendantFocusability = root.descendantFocusability
+  root.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+  try {
+    focused.clearFocus()
+  } finally {
+    root.descendantFocusability = descendantFocusability
+  }
 }
 
 // How far past its largest detent the sheet can lift, as UISheetPresentationController measured

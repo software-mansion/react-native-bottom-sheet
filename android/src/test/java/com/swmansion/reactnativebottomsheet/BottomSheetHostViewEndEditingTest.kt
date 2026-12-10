@@ -6,15 +6,18 @@ import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.core.view.ViewCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.facebook.react.internal.featureflags.ReactNativeFeatureFlagsForTests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -28,9 +31,13 @@ private const val HEIGHT_PX = 1920
 private const val DOWN_TIME = 1_000L
 
 // Like UIKit's `endEditing(true)` on the sheet container when the sheet's pan
-// begins, a drag the sheet takes clears focus from a field inside it.
+// begins, a drag the sheet takes hides the keyboard and clears focus from a
+// field inside it. Before API 28, clearing focus in touch mode refocuses the
+// window's first focusable view, here the field behind the sheet; API 28 does
+// so only for apps that target an earlier API. These run on both sides of that
+// change.
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], shadows = [TestArgumentsShadow::class])
+@Config(sdk = [27, 35], shadows = [TestArgumentsShadow::class])
 class BottomSheetHostViewEndEditingTest {
   @Before
   fun useLocalReactNativeFeatureFlags() {
@@ -42,13 +49,23 @@ class BottomSheetHostViewEndEditingTest {
     for (dy in listOf(-60f, 60f)) {
       withSheet { sheet, content, _ ->
         val field = EditText(sheet.context)
-        content.addView(field, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 100))
+        content.addView(
+          LinearLayout(sheet.context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+              EditText(context),
+              ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 100),
+            )
+            addView(field, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 100))
+          },
+        )
         layout(sheet, content)
-        assertTrue(field.requestFocus())
+        sheet.focusWithKeyboard(field)
 
         sheet.drag(dy)
 
-        assertFalse("dy=$dy", field.hasFocus())
+        assertNull("dy=$dy", sheet.rootView.findFocus())
+        assertFalse("dy=$dy", sheet.isKeyboardShown)
       }
     }
   }
@@ -58,11 +75,12 @@ class BottomSheetHostViewEndEditingTest {
     withSheet { sheet, content, outside ->
       content.addView(View(sheet.context))
       layout(sheet, content)
-      assertTrue(outside.requestFocus())
+      sheet.focusWithKeyboard(outside)
 
       sheet.drag(60f)
 
       assertTrue(outside.hasFocus())
+      assertTrue(sheet.isKeyboardShown)
     }
   }
 
@@ -75,7 +93,7 @@ class BottomSheetHostViewEndEditingTest {
       val list = tallScrollView(sheet.context, field)
       content.addView(list)
       layout(sheet, content)
-      assertTrue(field.requestFocus())
+      sheet.focusWithKeyboard(field)
 
       sheet.press()
       val axes = ViewCompat.SCROLL_AXIS_VERTICAL
@@ -89,15 +107,31 @@ class BottomSheetHostViewEndEditingTest {
       sheet.onNestedPreScroll(list, 0, -10, consumed, type)
       assertEquals(0, consumed[1])
       assertTrue(field.hasFocus())
+      assertTrue(sheet.isKeyboardShown)
 
       // Once the list is back at its start, the sheet takes the drag over.
       list.scrollTo(0, 0)
       sheet.onNestedPreScroll(list, 0, -10, consumed, type)
       assertEquals(-10, consumed[1])
-      assertFalse(field.hasFocus())
+      assertNull(sheet.rootView.findFocus())
+      assertFalse(sheet.isKeyboardShown)
       sheet.onStopNestedScroll(list, type)
     }
   }
+
+  // Focuses [field] in touch mode, as a tap does, and shows the keyboard.
+  private fun BottomSheetHostView.focusWithKeyboard(field: View) {
+    assertTrue(field.isInTouchMode)
+    assertTrue(field.requestFocus())
+    inputMethodManager.showSoftInput(field, 0)
+    assertTrue(isKeyboardShown)
+  }
+
+  private val BottomSheetHostView.inputMethodManager: InputMethodManager
+    get() = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+
+  private val BottomSheetHostView.isKeyboardShown: Boolean
+    get() = shadowOf(inputMethodManager).isSoftInputVisible
 
   // Presses on the sheet 100dp above the bottom edge.
   private fun BottomSheetHostView.press() {
@@ -150,6 +184,8 @@ class BottomSheetHostViewEndEditingTest {
     }
 
   private fun withSheet(block: (BottomSheetHostView, FrameLayout, EditText) -> Unit) {
+    // A tap puts the window in touch mode, where a cleared field is not refocused from API 29.
+    InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
     val controller = Robolectric.buildActivity(Activity::class.java).setup()
     val activity = controller.get()
     val sheet = BottomSheetHostView(activity)
@@ -176,6 +212,7 @@ class BottomSheetHostViewEndEditingTest {
       // Drain the settling spring's frame before Robolectric resets the looper.
       shadowOf(Looper.getMainLooper()).idle()
       controller.close()
+      InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
     }
   }
 
