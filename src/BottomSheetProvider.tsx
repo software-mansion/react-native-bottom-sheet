@@ -127,7 +127,14 @@ export interface BottomSheetProviderProps {
    *
    * Changing it while sheets are stacked updates them in place.
    *
-   * @default [{ peek: 10, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.12)' }], as native iOS sheets look
+   * By default, as native iOS sheets look, one sheet shows, and the sheets
+   * under it hide behind it, dimmed a little more while a shorter sheet on top
+   * leaves them in view:
+   *
+   * @default [
+   *   { peek: 10, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.12)' },
+   *   { peek: 0, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.16)' },
+   * ]
    */
   stackLevels?: ReadonlyArray<StackLevel>;
 }

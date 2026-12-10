@@ -223,6 +223,20 @@ const peekThrough = (levels: ReadonlyArray<WebStackLevel>, count: number) => {
 };
 
 /**
+ * Whether the level `depth` places down sits further back than the one before
+ * it, rather than right behind it, so a card slides on its way there.
+ */
+const slidesToLevel = (levels: ReadonlyArray<WebStackLevel>, depth: number) => {
+  const level = levels[depth];
+  const previous = levels[depth - 1];
+  return (
+    level !== undefined &&
+    previous !== undefined &&
+    (level.peek > 0 || level.widthInset !== previous.widthInset)
+  );
+};
+
+/**
  * How much lower a stacked sheet stops so the edges beneath it show: the
  * peeks of the levels the open sheets beneath it take, none without any.
  */
@@ -239,6 +253,8 @@ type Push = {
   level: WebStackLevel;
   /** How open the pushing sheet is, which fades the dim. */
   open: number;
+  /** Whether the card slides further back to this push's level. */
+  slides: boolean;
   /** The shift once the push is full, at the pushing sheet's tallest detent. */
   fullShift: number;
 };
@@ -322,6 +338,7 @@ const stackPush = (
     ),
     level: levels[index]!,
     open: openProgress(above),
+    slides: slidesToLevel(levels, depth),
     fullShift: covers.some(Boolean)
       ? Math.min(tallest + edge - resting, edge)
       : 0,
@@ -373,14 +390,15 @@ const follow = (
   }
   // The nearest sheet above dims by how open it is, as native sheets do; each
   // deeper level darkens the card as far as its sheet pushes it back, so a
-  // card darkens while it slides further back.
+  // card darkens while it slides further back. One that stays right behind the
+  // card in front, as with the default levels, darkens as the sheet opens.
   const nearest = Math.min(...pushes.map((push) => push.depth));
   const dim = foldStackDims(
     pushes.map((push) => ({
       depth: push.depth,
       color: push.level.dimColor,
       open:
-        push.depth === nearest
+        push.depth === nearest || !push.slides
           ? push.open
           : Math.min(Math.max(push.progress, 0), 1),
     }))

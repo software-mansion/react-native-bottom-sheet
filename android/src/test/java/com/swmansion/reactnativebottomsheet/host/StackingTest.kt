@@ -261,7 +261,16 @@ class StackingTest {
     depth: Int = 0,
     shift: Float = 0f,
     fullShift: Float = 0f,
-  ) = StackPush(progress, shift, fullShift, StackLevel(10f, widthInset, 1), depth, open = 1f)
+  ) =
+    StackPush(
+      progress,
+      shift,
+      fullShift,
+      StackLevel(10f, widthInset, 1),
+      depth,
+      open = 1f,
+      slides = true,
+    )
 
   @Test
   fun `no stacked sheet above pushes nothing`() {
@@ -420,6 +429,18 @@ class StackingTest {
     assertTrue(over.opacity > 0f && over.opacity < 1f)
     assertEquals(partway.progress, over.opacity, 1e-4f)
     assertEquals(1f - over.opacity, dims.base.opacity, 1e-4f)
+  }
+
+  @Test
+  fun `a deeper sheet right behind the one in front darkens as the top sheet opens`() {
+    // The default levels: the second adds no peek and no inset, so only its color differs.
+    val levels = listOf(StackLevel(10f, 32f, dimColor = 1), StackLevel(0f, 32f, dimColor = 2))
+    val byB = push(800f, 800f, depth = 0, beneath = 1, levels = levels)
+    val atMedium = push(400f, 800f, depth = 1, beneath = 2, levels = levels)
+    assertEquals(
+      StackDims(StackDim(2, 1f), null),
+      foldStackDims(stackDimLayers(listOf(byB, atMedium))),
+    )
   }
 
   @Test

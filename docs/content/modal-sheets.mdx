@@ -116,13 +116,19 @@ is one sheet shown beneath the top one, nearest first:
   Defaults to `32`.
 - `dimColor`: the color drawn over its card while it’s covered. It fades in as
   the sheet directly above opens, and deeper sheets darken as far as they are
-  pushed back. Its alpha is how dark it gets. Defaults to
+  pushed further back. Its alpha is how dark it gets. Defaults to
   `'rgba(0, 0, 0, 0.12)'`.
 
 Up to 5 sheets show. Sheets deeper than the last level are pushed back as far as
 it, so they hide behind it. A full-height sheet rests lower by the `peek`s of
-the levels the open sheets beneath it take. Without `stackLevels`, one sheet
-shows with the defaults, as on native iOS.
+the levels the open sheets beneath it take.
+
+Without `stackLevels`, the stack looks as on native iOS: one sheet peeks out with
+the defaults above, and any deeper ones sit right behind it, dimmed by 16%. That
+is the same as a second level of
+`{ peek: 0, dimColor: 'rgba(0, 0, 0, 0.16)' }`. A level like it, which leaves its
+sheet right behind the one in front, darkens the sheet as soon as the sheet above
+opens.
 
 ```tsx
 <BottomSheetProvider

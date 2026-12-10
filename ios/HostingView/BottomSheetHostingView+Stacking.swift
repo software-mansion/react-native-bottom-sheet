@@ -13,6 +13,13 @@ private func peekThrough(_ levels: [StackLevel], _ count: Int) -> CGFloat {
   (0 ..< max(count, 0)).reduce(0) { $0 + levels[min($1, levels.count - 1)].peek }
 }
 
+/// Whether the level `depth` places down sits further back than the one before
+/// it, rather than right behind it, so a card slides on its way there.
+private func slidesToLevel(_ levels: [StackLevel], _ depth: Int) -> Bool {
+  guard depth > 0, depth < levels.count else { return false }
+  return levels[depth].peek > 0 || levels[depth].widthInset != levels[depth - 1].widthInset
+}
+
 /// One layer of a card's dim: the level color of a sheet above, `depth`
 /// places beneath it, and how strongly it shows.
 struct StackDim {
@@ -30,6 +37,8 @@ struct StackPush: Equatable {
   let candidate: BottomSheetHostingView
   let depth: Int
   let level: StackLevel
+  /// Whether the card slides further back to this push's level.
+  let slides: Bool
   let progresses: [CGFloat]
   /// How far the card's top moves up, or down when negative.
   let shifts: [CGFloat]
@@ -191,13 +200,15 @@ extension BottomSheetHostingView {
       }
       // The nearest sheet above dims by how open it is, as native sheets do;
       // each deeper level darkens the card as far as its sheet pushes it back,
-      // so a card darkens while it slides further back.
+      // so a card darkens while it slides further back. One that stays right
+      // behind the card in front, as with the default levels, darkens as the
+      // sheet opens.
       let nearest = sheet.stackPushes.map(\.depth).min()
       if let dim = foldStackDims(sheet.stackPushes.map {
         StackDim(
           depth: $0.depth,
           color: $0.level.dimColor,
-          opacity: $0.depth == nearest
+          opacity: $0.depth == nearest || !$0.slides
             ? $0.candidate.openProgress
             : min(max(stackPushProgress($0, at: $0.candidate.currentSheetHeight), 0), 1)
         )
@@ -351,6 +362,7 @@ extension BottomSheetHostingView {
       candidate: candidate,
       depth: depth,
       level: levels[index],
+      slides: slidesToLevel(levels, depth),
       progresses: covers.map { $0 ? 1 : 0 },
       shifts: zip(candidate.detentSpecs, covers).map { $1 ? min($0.position + edge - resting, edge) : 0 },
       fullShift: covers.contains(true) ? min(tallest + edge - resting, edge) : 0

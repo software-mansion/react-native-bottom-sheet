@@ -35,6 +35,16 @@ internal fun peekThrough(levels: List<StackLevel>, count: Int): Float {
 }
 
 /**
+ * Whether the level [depth] places down sits further back than the one before it, rather than right
+ * behind it, so a card slides on its way there. Matches `slidesToLevel` on web.
+ */
+internal fun slidesToLevel(levels: List<StackLevel>, depth: Int): Boolean {
+  val level = levels.getOrNull(depth) ?: return false
+  val previous = levels.getOrNull(depth - 1) ?: return false
+  return level.peek > 0f || level.widthInset != previous.widthInset
+}
+
+/**
  * How much lower a stacked sheet stops so the edges beneath it show: the peeks of the levels the
  * [beneath] open sheets beneath it take, none without any.
  */
@@ -62,6 +72,8 @@ internal data class StackPush(
   val depth: Int,
   /** How open the stacked sheet is, which fades the dim. */
   val open: Float,
+  /** Whether the card slides further back to this push's level. */
+  val slides: Boolean,
 )
 
 /**
@@ -100,6 +112,7 @@ internal fun stackPush(
     level = levels[index],
     depth = depth,
     open = open,
+    slides = slidesToLevel(levels, depth),
   )
 }
 
@@ -138,12 +151,13 @@ internal data class StackDimLayer(val depth: Int, val color: Int, val open: Floa
 /**
  * The dim layers for [pushes]: the nearest sheet above dims by how open it is, as native sheets do;
  * each deeper level darkens the card as far as its sheet pushes it back, so a card darkens while it
- * slides further back. Matches the layers `follow` passes to `foldStackDims` on web.
+ * slides further back. One that stays right behind the card in front, as with the default levels,
+ * darkens as the sheet opens. Matches the layers `follow` passes to `foldStackDims` on web.
  */
 internal fun stackDimLayers(pushes: List<StackPush>): List<StackDimLayer> {
   val nearest = pushes.minOfOrNull { it.depth } ?: return emptyList()
   return pushes.map {
-    val weight = if (it.depth == nearest) it.open else it.progress.coerceIn(0f, 1f)
+    val weight = if (it.depth == nearest || !it.slides) it.open else it.progress.coerceIn(0f, 1f)
     StackDimLayer(it.depth, it.level.dimColor, weight)
   }
 }

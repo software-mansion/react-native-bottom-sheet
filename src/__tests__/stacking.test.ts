@@ -128,6 +128,11 @@ const DEFAULT: WebStackLevel = {
   dimColor: 'rgba(0, 0, 0, 0.12)',
 };
 
+const NATIVE: WebStackLevel[] = [
+  DEFAULT,
+  { peek: 0, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.16)' },
+];
+
 const FAN3: WebStackLevel[] = [
   { peek: 10, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.12)' },
   { peek: 8, widthInset: 56, dimColor: 'rgba(0, 0, 0, 0.16)' },
@@ -135,9 +140,9 @@ const FAN3: WebStackLevel[] = [
 ];
 
 describe('resolveStackLevels', () => {
-  test('fills one default level for none or an empty list', () => {
-    expect(resolveStackLevels(undefined)).toEqual([DEFAULT]);
-    expect(resolveStackLevels([])).toEqual([DEFAULT]);
+  test('uses the native look for none or an empty list', () => {
+    expect(resolveStackLevels(undefined)).toEqual(NATIVE);
+    expect(resolveStackLevels([])).toEqual(NATIVE);
   });
 
   test('fills omitted fields from the defaults', () => {
@@ -436,6 +441,36 @@ describe('applyStacks', () => {
     expect(a.dimOver.opacity).toBeGreaterThan(0);
     expect(a.dimOver.opacity).toBeLessThan(1);
     expect(a.dim.opacity).toBeCloseTo(1 - a.dimOver.opacity, 6);
+  });
+
+  test('dims the deepest sheet as native by default, whatever detent the top rests at', () => {
+    const a = makeSheet({ openOrder: 1, open: FULL, stackLevels: NATIVE });
+    const b = makeSheet({ openOrder: 2, open: FULL - 10, stackLevels: NATIVE });
+    const top = makeSheet({
+      openOrder: 3,
+      open: FULL - 10,
+      shorter: 400,
+      stackLevels: NATIVE,
+    });
+    register(a, b, top);
+    // Right behind the sheet in front of it, darker.
+    expect(top.drop).toBe(10);
+    expect(a.transform?.scale).toBeCloseTo(1 - 32 / WIDTH, 6);
+    expect(a.transform?.shift).toBeCloseTo(0, 6);
+    expect(a.dim).toEqual({ color: NATIVE[1]!.dimColor, opacity: 1 });
+    expect(b.dim).toEqual({ color: NATIVE[0]!.dimColor, opacity: 1 });
+
+    top.moveTo(400);
+    applyStacks();
+    expect(a.dim).toEqual({ color: NATIVE[1]!.dimColor, opacity: 1 });
+    expect(b.dim).toEqual({ color: NATIVE[0]!.dimColor, opacity: 1 });
+
+    // It darkens as the top sheet opens.
+    (top as { translateY: number }).translateY = HOST_HEIGHT - 200;
+    applyStacks();
+    expect(a.dim.color).toBe(NATIVE[0]!.dimColor);
+    expect(a.dimOver.color).toBe(NATIVE[1]!.dimColor);
+    expect(a.dimOver.opacity).toBeCloseTo(0.5, 6);
   });
 
   test('keeps the dim of a covered sheet that closes beneath an open one', () => {

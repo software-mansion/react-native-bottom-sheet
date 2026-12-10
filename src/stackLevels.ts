@@ -36,6 +36,16 @@ export const MAX_STACK_LEVELS = 5;
 export const DEFAULT_STACK_PEEK = 10;
 export const DEFAULT_STACK_WIDTH_INSET = 32;
 export const DEFAULT_STACK_DIM_COLOR = 'rgba(0, 0, 0, 0.12)';
+
+/**
+ * The levels without `stackLevels`, as native iOS sheets look: one sheet peeks
+ * out, and those under it sit right behind it, dimmed a little more.
+ */
+const DEFAULT_STACK_LEVELS: ReadonlyArray<StackLevel> = [
+  {},
+  { peek: 0, dimColor: 'rgba(0, 0, 0, 0.16)' },
+];
+
 /**
  * The scrim color of a stacked sheet that sets none: what native iOS sheets
  * dim the background by, once under the whole stack.
@@ -75,7 +85,8 @@ const resolveLength = (
 export const resolveStackLevels = (
   levels: ReadonlyArray<StackLevel> | undefined
 ): NativeStackLevel[] => {
-  const given = levels === undefined || levels.length === 0 ? [{}] : levels;
+  const given =
+    levels === undefined || levels.length === 0 ? DEFAULT_STACK_LEVELS : levels;
   if (given.length > MAX_STACK_LEVELS && __DEV__) {
     console.warn(
       `Bottom sheet stackLevels shows at most ${MAX_STACK_LEVELS} sheets; the ${given.length - MAX_STACK_LEVELS} after them are ignored.`
