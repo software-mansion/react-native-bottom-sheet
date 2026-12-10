@@ -287,6 +287,17 @@ class StackingTest {
   }
 
   @Test
+  fun `pushes at the same depth fold the same way in any order`() {
+    val weak = pushWith(0.25f, 32f, depth = 1, shift = 2f, fullShift = 10f)
+    val strong = pushWith(1f, 56f, depth = 1, shift = 18f, fullShift = 18f)
+    for (pushes in listOf(listOf(weak, strong), listOf(strong, weak))) {
+      val fold = foldStackPushes(pushes)!!
+      assertEquals(56f, fold.inset, 1e-4f)
+      assertEquals(18f, fold.shift, 1e-4f)
+    }
+  }
+
+  @Test
   fun `a partial deeper push blends towards its full values`() {
     val near = pushWith(1f, 32f, depth = 0, shift = 10f, fullShift = 10f)
     val deep = pushWith(0.25f, 56f, depth = 1, shift = 9f, fullShift = 18f)

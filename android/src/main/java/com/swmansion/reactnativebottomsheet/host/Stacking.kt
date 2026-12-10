@@ -115,7 +115,9 @@ internal data class StackFold(val inset: Float, val shift: Float)
  * its push to overtake the nearer one. Null without any. Matches `foldStackPushes` on web.
  */
 internal fun foldStackPushes(pushes: List<StackPush>): StackFold? {
-  val sorted = pushes.sortedBy { it.depth }
+  // At equal depths the weaker push folds first, so the stronger one wins whichever sheet
+  // registered first.
+  val sorted = pushes.sortedWith(compareBy({ it.depth }, { it.progress }))
   val first = sorted.firstOrNull() ?: return null
   var inset = first.progress * first.level.widthInset
   var shift = first.shift
@@ -151,10 +153,10 @@ internal data class StackDims(val base: StackDim, val over: StackDim?)
 
 /**
  * How a covered card is dimmed by the stacked sheets above it, as on native iOS: by its depth under
- * the topmost open one, crossfading by how open each sheet above is. The nearest sheet's dim is the
- * base; each deeper one that is opening fades in over it, and replaces it once fully open. With two
- * moving at once, the one further along takes over. Null without any. Matches `foldStackDims` on
- * web.
+ * the topmost open one, crossfading as the nearest sheet above opens and deeper ones push it back.
+ * The nearest sheet's dim is the base; each deeper one that is opening fades in over it, and
+ * replaces it once fully open. With two moving at once, the one further along takes over. Null
+ * without any. Matches `foldStackDims` on web.
  */
 internal fun foldStackDims(layers: List<StackDimLayer>): StackDims? {
   val sorted = layers.sortedBy { it.depth }

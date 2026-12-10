@@ -67,8 +67,9 @@ export type StackSheet = {
 // edge peeks out above the sheet in front of it. The provider's levels say how:
 // the nearest sheet beneath takes the first level, the next one the second,
 // and sheets deeper than the last level are pushed back as far as it, so they
-// hide behind it. A sheet takes the strongest push of the stacked sheets above
-// it, whatever sits between them.
+// hide behind it. The pushes of the stacked sheets above a sheet blend by
+// depth (see `foldStackPushes`), so every sheet beneath a dragged one moves
+// with it at once, whatever sits between them.
 //
 // The sheet beneath never moves on its own clock: its transform is a function
 // of the positions of the sheets above, applied in the frame they move in.
@@ -89,7 +90,8 @@ type DimLayer = { color: WebStackLevel['dimColor']; opacity: number };
 
 /**
  * How a covered sheet is dimmed by the stacked sheets above it, given the
- * level each dims it with at its depth beneath them and how open each is. As
+ * level each dims it with at its depth beneath them and how much each counts:
+ * the nearest by how open it is, deeper ones by how far they push it back. As
  * on native iOS, the dim follows the depth under the topmost open sheet: it
  * crossfades from the shallower level to the deeper one as each sheet above
  * opens, whatever detent it rests at, so dragging a sheet never jumps it.
@@ -258,7 +260,11 @@ export const foldStackPushes = (
     fullShift: number;
   }>
 ): { inset: number; shift: number } | null => {
-  const sorted = [...pushes].sort((a, b) => a.depth - b.depth);
+  // At equal depths the weaker push folds first, so the stronger one wins
+  // whichever sheet registered first.
+  const sorted = [...pushes].sort(
+    (a, b) => a.depth - b.depth || a.progress - b.progress
+  );
   const first = sorted[0];
   if (first === undefined) return null;
   let inset = first.progress * first.widthInset;
@@ -323,8 +329,8 @@ const stackPush = (
 };
 
 /**
- * Pushes the sheet back as far as the strongest of the `stacked` sheets above
- * it, and dims it with that sheet's level. Returns the stacked sheets above it.
+ * Pushes the sheet back by the blended pushes of the `stacked` sheets above
+ * it, and dims it with their levels. Returns the stacked sheets above it.
  */
 const follow = (
   sheet: StackSheet,

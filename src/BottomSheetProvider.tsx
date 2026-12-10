@@ -143,13 +143,15 @@ export const BottomSheetProvider = ({
   const stackLevelsKey = JSON.stringify(stackLevels ?? [], (_, value) =>
     typeof value === 'number' && !Number.isFinite(value) ? String(value) : value
   );
+  // Levels apply only to a stacked provider, so one that doesn't stack never
+  // validates them.
   const resolvedStack = useMemo<StackContext>(
     () => ({
-      levels: resolveStackLevels(stackLevels),
+      levels: resolveStackLevels(stacked ? stackLevels : undefined),
       scrimColor: DEFAULT_STACK_SCRIM_COLOR,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stackLevelsKey]
+    [stacked, stackLevelsKey]
   );
   const [context] = useState<PortalContextType>(() => {
     const portals = new Map<string, PortalEntry>();

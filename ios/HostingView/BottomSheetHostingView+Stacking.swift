@@ -153,12 +153,13 @@ extension BottomSheetHostingView {
     applyStackDimming(to: stackSheets.allObjects)
   }
 
-  /// Dims each card by its depth under the topmost open sheet, crossfading by
-  /// how open each sheet above is, as native sheets do, and fades out a stacked sheet's scrim as far as the sheets beneath
+  /// Dims each card by its depth under the topmost open sheet, crossfading as
+  /// the nearest sheet above opens and deeper ones push it back, and fades out a stacked sheet's scrim as far as the sheets beneath
   /// it are open, as they already dim the background. Both follow how open the
   /// sheets are, so they fade in and out with them.
   /// Folds the dims of the sheets above a card, one per sheet with its depth
-  /// beneath it and how open it is, into a base dim and one fading in over it.
+  /// beneath it and how much it counts (the nearest by how open it is, deeper
+  /// ones by how far they push it back), into a base dim and one fading in over it.
   /// The deeper level takes over once its sheet is fully open; of two sheets
   /// moving at once, the one further along does. Nil without any.
   private static func foldStackDims(_ dims: [StackDim]) -> (base: StackDim, over: StackDim?)? {
@@ -370,9 +371,15 @@ extension BottomSheetHostingView {
   private func foldStackPushes(
     _ pushes: [StackPush], at positions: [CGFloat]
   ) -> (inset: CGFloat, shift: CGFloat)? {
-    let sorted = zip(pushes, positions).sorted { $0.0.depth < $1.0.depth }
-    guard let (first, firstPosition) = sorted.first else { return nil }
     let progress = Self.stackPushProgress
+    // At equal depths the weaker push folds first, so the stronger one wins
+    // whichever sheet registered first.
+    let sorted = zip(pushes, positions).sorted {
+      $0.0.depth != $1.0.depth
+        ? $0.0.depth < $1.0.depth
+        : progress($0.0, $0.1) < progress($1.0, $1.1)
+    }
+    guard let (first, firstPosition) = sorted.first else { return nil }
     var inset = progress(first, firstPosition) * first.level.widthInset
     var shift = first.candidate.interpolate(forPosition: firstPosition, values: first.shifts)
     for (push, position) in sorted.dropFirst() {

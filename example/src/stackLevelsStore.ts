@@ -10,11 +10,20 @@ export interface DemoStacking {
 }
 
 const NOT_STACKED: DemoStacking = { stacked: false };
+// Each mounted demo's stacking, by its owner token. The one mounted last wins,
+// so leaving a demo pushed over another hands stacking back to it.
+const owners = new Map<object, DemoStacking>();
 let stacking = NOT_STACKED;
 const listeners = new Set<() => void>();
 
-export const setDemoStacking = (next: DemoStacking | undefined) => {
-  stacking = next ?? NOT_STACKED;
+/** Sets `owner`'s stacking, or removes it with `undefined`. */
+export const setDemoStacking = (
+  owner: object,
+  next: DemoStacking | undefined
+) => {
+  if (next === undefined) owners.delete(owner);
+  else owners.set(owner, next);
+  stacking = [...owners.values()].at(-1) ?? NOT_STACKED;
   listeners.forEach((listener) => listener());
 };
 

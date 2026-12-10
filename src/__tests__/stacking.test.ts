@@ -21,10 +21,12 @@ mock.module('react-native', () => ({
 
 let applyStacks: typeof import('../web/stacking').applyStacks;
 let setStackRegistration: typeof import('../web/stacking').setStackRegistration;
+let foldStackPushes: typeof import('../web/stacking').foldStackPushes;
 let resolveStackLevels: typeof import('../stackLevels').resolveStackLevels;
 
 beforeAll(async () => {
-  ({ applyStacks, setStackRegistration } = await import('../web/stacking'));
+  ({ applyStacks, foldStackPushes, setStackRegistration } =
+    await import('../web/stacking'));
   ({ resolveStackLevels } = await import('../stackLevels'));
 });
 
@@ -172,6 +174,28 @@ describe('resolveStackLevels', () => {
   });
 });
 
+describe('foldStackPushes', () => {
+  test('folds pushes at the same depth the same way in any order', () => {
+    const weak = {
+      depth: 1,
+      progress: 0.25,
+      widthInset: 32,
+      shift: 2,
+      fullShift: 10,
+    };
+    const strong = {
+      depth: 1,
+      progress: 1,
+      widthInset: 56,
+      shift: 18,
+      fullShift: 18,
+    };
+    const fold = foldStackPushes([weak, strong]);
+    expect(foldStackPushes([strong, weak])).toEqual(fold);
+    expect(fold).toEqual({ inset: 56, shift: 18 });
+  });
+});
+
 describe('applyStacks', () => {
   test('matches the native look with the default level', () => {
     const beneath = makeSheet({ openOrder: 1, open: FULL });
@@ -280,7 +304,7 @@ describe('applyStacks', () => {
     expect(a.dim).toEqual(b.dim);
   });
 
-  test('takes the strongest push, and falls back when the top sheet lowers', () => {
+  test('takes the deepest full push, and falls back when the top sheet lowers', () => {
     const levels: WebStackLevel[] = [
       DEFAULT,
       { peek: 10, widthInset: 56, dimColor: 'rgba(0, 0, 0, 0.16)' },

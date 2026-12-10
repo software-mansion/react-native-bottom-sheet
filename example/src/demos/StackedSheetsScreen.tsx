@@ -179,13 +179,14 @@ const StackedSheetsDemo = ({
   );
 
   // The app's root provider stacks only while this screen is shown.
+  const [owner] = useState(() => ({}));
   useEffect(() => {
-    setDemoStacking({
+    setDemoStacking(owner, {
       stacked,
       stackLevels: custom ? toLevels(settings) : undefined,
     });
-  }, [stacked, custom, settings]);
-  useEffect(() => () => setDemoStacking(undefined), []);
+  }, [owner, stacked, custom, settings]);
+  useEffect(() => () => setDemoStacking(owner, undefined), [owner]);
 
   const setIndex = (sheet: number, index: number) =>
     setIndices((current) =>
