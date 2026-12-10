@@ -1,9 +1,11 @@
 package com.swmansion.reactnativebottomsheet.host
 
+import android.content.Context
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.inputmethod.InputMethodManager
 import com.facebook.react.uimanager.RootView
 import kotlin.math.abs
 import kotlin.math.min
@@ -227,6 +229,7 @@ internal class Gestures(
 
   private fun beginPan(event: MotionEvent) {
     state.isPanning = true
+    state.endEditing()
     // The user takes control: drop any index retained from props.
     state.pendingIndex = null
     state.reanchorScrimOpacity = null
@@ -306,6 +309,19 @@ internal class Gestures(
 
 // UIScrollView's rubber band: the share of the drag the sheet follows at first.
 private const val RUBBER_BAND_COEFFICIENT = 0.55f
+
+/**
+ * Hides the keyboard and clears focus when a field inside the sheet has it, as UIKit's
+ * `endEditing(true)` on the sheet container does when a drag begins. A field outside the sheet
+ * keeps its keyboard. Clearing focus as well lets a React Native `TextInput` report `onBlur`.
+ */
+internal fun SheetState.endEditing() {
+  val focused = sheetContainer.findFocus() ?: return
+  val inputMethodManager =
+    hostView.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+  inputMethodManager.hideSoftInputFromWindow(focused.windowToken, 0)
+  focused.clearFocus()
+}
 
 // How far past its largest detent the sheet can lift, as UISheetPresentationController measured
 // on iOS 26.5, whatever the room above the detent.
