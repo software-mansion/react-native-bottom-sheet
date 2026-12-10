@@ -195,9 +195,9 @@ public final class BottomSheetHostingView: UIView {
   /// How each stacked sheet above that pushes this one back does so, which the
   /// dimming reads on every frame.
   var stackPushes: [StackPush] = []
-  /// The color the card was last dimmed with, kept while it closes beneath
-  /// the sheets above, so its dim fades with them.
-  var stackLastDimColor: UIColor?
+  /// The detent the sheet last rested open at. One that closes beneath the
+  /// sheets above is still placed as if it rested there, so it doesn't jump.
+  var lastOpenIndex: Int?
   /// The `stacked` sheets above this one, which push it back and dim it.
   var stackAbove: [BottomSheetHostingView] = []
   /// Dims the card while stacked sheets cover it. A layer of the clipping

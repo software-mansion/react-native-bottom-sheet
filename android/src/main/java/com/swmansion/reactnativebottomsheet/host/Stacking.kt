@@ -27,10 +27,17 @@ internal fun stackLevelsOrDefault(levels: List<StackLevel>): List<StackLevel> = 
 private fun easedStackProgress(progress: Float): Float =
   progress + 0.38f * progress * (1f - progress)
 
-/** The peeks of the first [count] levels together, the last one repeating. */
-internal fun peekThrough(levels: List<StackLevel>, count: Int): Float {
+/**
+ * The peeks of the first [count] levels together, the last one repeating. A fraction of a level
+ * adds that much of its peek.
+ */
+internal fun peekThrough(levels: List<StackLevel>, count: Float): Float {
   var total = 0f
-  for (i in 0 until count) total += levels[minOf(i, levels.size - 1)].peek
+  var i = 0
+  while (i < count) {
+    total += levels[minOf(i, levels.size - 1)].peek * minOf(count - i, 1f)
+    i++
+  }
   return total
 }
 
@@ -48,14 +55,14 @@ internal fun slidesToLevel(levels: List<StackLevel>, depth: Int): Boolean {
  * How much lower a stacked sheet stops so the edges beneath it show: the peeks of the levels the
  * [beneath] open sheets beneath it take, none without any.
  */
-internal fun stackDrop(levels: List<StackLevel>, beneath: Int): Float =
-  peekThrough(levels, beneath.coerceIn(0, levels.size))
+internal fun stackDrop(levels: List<StackLevel>, beneath: Float): Float =
+  peekThrough(levels, beneath.coerceIn(0f, levels.size.toFloat()))
 
 /**
  * How low a sheet that starts stacking stops until the stack is first applied: as with one sheet
  * beneath, so one that opens over an open sheet doesn't open taller and then settle lower.
  */
-internal fun firstStackDrop(levels: List<StackLevel>): Float = peekThrough(levels, 1)
+internal fun firstStackDrop(levels: List<StackLevel>): Float = peekThrough(levels, 1f)
 
 /** How far a stacked sheet pushes back one beneath it, and with which level. */
 internal data class StackPush(
@@ -68,51 +75,73 @@ internal data class StackPush(
    */
   val fullShift: Float,
   val level: StackLevel,
-  /** How many open sheets sit between the pushed sheet and the stacked one. */
-  val depth: Int,
+  /**
+   * How many open sheets sit between the pushed sheet and the stacked one, a fraction while one of
+   * them opens or closes.
+   */
+  val depth: Float,
   /** How open the stacked sheet is, which fades the dim. */
   val open: Float,
   /** Whether the card slides further back to this push's level. */
   val slides: Boolean,
-)
+  /** The level after [level], while the card is on its way between the two. */
+  val next: NextStackLevel? = null,
+) {
+  /** How much narrower the card is drawn once the push is full. */
+  val widthInset: Float
+    get() =
+      if (next == null) level.widthInset
+      else level.widthInset + (next.level.widthInset - level.widthInset) * next.fraction
+}
+
+/** The level a card is [fraction] of the way to, and whether it slides further back to it. */
+internal data class NextStackLevel(val level: StackLevel, val fraction: Float, val slides: Boolean)
 
 /**
- * How far a stacked sheet pushes back the sheet [depth] places beneath it, of [beneath] open ones,
+ * How far a stacked sheet pushes back the sheet [depth] places beneath it, of [beneath] there,
  * whose card rests [coveredPosition] above the host's bottom. Only its tallest detent pushes, as
  * only a native sheet's large detent pushes back the one beneath, once it reaches the strip the
  * fan's edges peek out of; [interpolate] blends a per-detent value at its current position, like a
  * scrim opacity. The sheet's edge goes the peeks of the levels up to its own above the stacked
- * sheet's top. A closed sheet pushes nothing, and a closing one fades its push out as it goes.
+ * sheet's top, which is [lift] above its tallest detent. A closed sheet pushes nothing, and a
+ * closing one fades its push out as it goes.
  */
 internal fun stackPush(
   coveringDetentPositions: List<Float>,
   interpolate: (values: List<Float>) -> Float,
   coveredPosition: Float,
-  depth: Int,
+  depth: Float,
   beneath: Int,
   levels: List<StackLevel>,
   open: Float,
+  lift: Float = 0f,
 ): StackPush {
-  val index = minOf(depth, levels.size - 1)
-  val fan = peekThrough(levels, minOf(beneath, levels.size))
-  val edge = peekThrough(levels, index + 1)
+  val last = levels.size - 1
+  val placed = minOf(depth, last.toFloat())
+  val index = placed.toInt()
+  val toNext = placed - index
+  val fan = stackDrop(levels, beneath.toFloat())
+  val edge = peekThrough(levels, placed + 1f)
   val tallest = coveringDetentPositions.maxOrNull() ?: 0f
+  val top = tallest + lift
   val covers = coveringDetentPositions.map {
-    it > 0f && it == tallest && it + fan - coveredPosition >= 0f
+    it > 0f && it == tallest && top + fan - coveredPosition >= -0.5f
   }
+  val fullShift = minOf(top + edge - coveredPosition, edge)
   return StackPush(
     progress = easedStackProgress(interpolate(covers.map { if (it) 1f else 0f })),
-    shift =
-      interpolate(
-        coveringDetentPositions.mapIndexed { i, position ->
-          if (covers[i]) minOf(position + edge - coveredPosition, edge) else 0f
-        },
-      ),
-    fullShift = if (covers.any { it }) minOf(tallest + edge - coveredPosition, edge) else 0f,
+    shift = interpolate(covers.map { if (it) fullShift else 0f }),
+    fullShift = if (covers.any { it }) fullShift else 0f,
     level = levels[index],
     depth = depth,
     open = open,
-    slides = slidesToLevel(levels, depth),
+    slides = slidesToLevel(levels, index),
+    next =
+      if (toNext > 0f) {
+        NextStackLevel(levels[index + 1], toNext, slidesToLevel(levels, index + 1))
+      } else {
+        null
+      },
   )
 }
 
@@ -132,11 +161,11 @@ internal fun foldStackPushes(pushes: List<StackPush>): StackFold? {
   // registered first.
   val sorted = pushes.sortedWith(compareBy({ it.depth }, { it.progress }))
   val first = sorted.firstOrNull() ?: return null
-  var inset = first.progress * first.level.widthInset
+  var inset = first.progress * first.widthInset
   var shift = first.shift
   for (push in sorted.drop(1)) {
     val weight = push.progress.coerceIn(0f, 1f)
-    inset = inset * (1f - weight) + push.level.widthInset * weight
+    inset = inset * (1f - weight) + push.widthInset * weight
     shift = shift * (1f - weight) + push.fullShift * weight
   }
   return StackFold(inset, shift)
@@ -152,14 +181,18 @@ internal data class StackDimLayer(val depth: Int, val color: Int, val open: Floa
  * The dim layers for [pushes]: the nearest sheet above dims by how open it is, as native sheets do;
  * each deeper level darkens the card as far as its sheet pushes it back, so a card darkens while it
  * slides further back. One that stays right behind the card in front, as with the default levels,
- * darkens as the sheet opens. Matches the layers `follow` passes to `foldStackDims` on web.
+ * darkens as the sheet opens. A card on its way to the next level takes that one's dim as far as it
+ * is there. Matches the layers `stackPush` gives on web.
  */
-internal fun stackDimLayers(pushes: List<StackPush>): List<StackDimLayer> {
-  val nearest = pushes.minOfOrNull { it.depth } ?: return emptyList()
-  return pushes.map {
-    val weight = if (it.depth == nearest || !it.slides) it.open else it.progress.coerceIn(0f, 1f)
-    StackDimLayer(it.depth, it.level.dimColor, weight)
-  }
+internal fun stackDimLayers(pushes: List<StackPush>): List<StackDimLayer> = pushes.flatMap { push ->
+  fun weight(slides: Boolean) = if (slides) push.progress.coerceIn(0f, 1f) else push.open
+  val depth = push.depth.toInt()
+  listOfNotNull(
+    StackDimLayer(depth, push.level.dimColor, weight(push.slides)),
+    push.next?.let {
+      StackDimLayer(depth + 1, it.level.dimColor, it.fraction * weight(it.slides))
+    },
+  )
 }
 
 /** A covered card's dims: [base], and [over] drawn on top of it while a deeper one fades in. */
@@ -173,7 +206,7 @@ internal data class StackDims(val base: StackDim, val over: StackDim?)
  * without any. Matches `foldStackDims` on web.
  */
 internal fun foldStackDims(layers: List<StackDimLayer>): StackDims? {
-  val sorted = layers.sortedBy { it.depth }
+  val sorted = layers.sortedWith(compareBy({ it.depth }, { it.open }))
   val first = sorted.firstOrNull() ?: return null
   var base = StackDim(first.color, first.open)
   var over: StackDim? = null
@@ -191,23 +224,6 @@ internal fun foldStackDims(layers: List<StackDimLayer>): StackDims? {
   }
   return StackDims(base.copy(opacity = base.opacity * (1f - (over?.opacity ?: 0f))), over)
 }
-
-/**
- * The dim of a sheet no stacked sheet pushes: none, unless it is closing ([coveredPosition] rests
- * closed) beneath stacked sheets that are [aboveOpenProgresses] open. It then keeps [lastColor],
- * the color it was last dimmed with, fading with the most open of them, rather than losing its dim
- * at once.
- */
-internal fun closingStackDim(
-  lastColor: Int?,
-  coveredPosition: Float,
-  aboveOpenProgresses: List<Float>,
-): StackDim? =
-  if (coveredPosition <= 0f && lastColor != null && aboveOpenProgresses.isNotEmpty()) {
-    StackDim(lastColor, aboveOpenProgresses.max())
-  } else {
-    null
-  }
 
 /** The scale a card [cardWidth] wide is drawn at, [inset] narrower across both sides. */
 internal fun stackScale(inset: Float, cardWidth: Float): Float =
@@ -268,9 +284,9 @@ internal class Stacking(
       applyAll()
     }
 
-  // The color the card was last dimmed with, kept while it closes beneath the sheets above: it then
-  // takes no push, but its dim still fades with them rather than going at once.
-  private var lastDimColor: Int? = null
+  // The detent the sheet last rested open at. One that closes beneath the sheets above is still
+  // placed as if it rested there, so it doesn't jump.
+  private var lastOpenIndex: Int? = null
 
   private val reference = WeakReference(this)
   private val location = IntArray(2)
@@ -328,6 +344,23 @@ internal class Stacking(
   private val restingPosition: Float
     get() = state.detentSpecs.getOrNull(state.targetIndex)?.position ?: 0f
 
+  // Where the card's top rests while the sheet is open, or last rested if it is closing.
+  private val openRestingPosition: Float
+    get() {
+      val resting = restingPosition
+      if (resting > 0f) return resting
+      val detents = state.detentSpecs
+      return (detents.getOrNull(lastOpenIndex ?: -1) ?: detents.lastOrNull())?.position ?: 0f
+    }
+
+  /**
+   * How far the tallest detent is off from where the stack places its top, with [beneath] open
+   * sheets beneath. The drop changes at once when one of them starts closing, while the stack eases
+   * it as that sheet closes.
+   */
+  private fun tallestLift(beneath: Float): Float =
+    state.tallestDrop?.let { it - stackDrop(pixelLevels, beneath) } ?: 0f
+
   // How open the sheet is, from closed (0) to any open detent (1), and in between as it moves: how
   // far it dims what it covers.
   private val openProgress: Float
@@ -348,8 +381,8 @@ internal class Stacking(
   }
 
   /**
-   * The open sheets this stacked sheet pushes back, nearest first: the stacked ones beneath it. A
-   * sheet whose provider doesn't stack is left alone.
+   * The sheets this stacked sheet pushes back, nearest first: the stacked ones beneath it that rest
+   * open, or that are still closing. A sheet whose provider doesn't stack is left alone.
    */
   private fun sheetsBeneath(participants: List<Stacking>): List<Stacking> =
     participants
@@ -358,20 +391,21 @@ internal class Stacking(
           it.stacked &&
           it.rank < rank &&
           fillsSameAreaAs(it) &&
-          it.restingPosition > 0f
+          (it.restingPosition > 0f || it.openProgress > 0f)
       }
       .sortedByDescending { it.rank }
 
-  /** How far this stacked sheet pushes back the sheet [depth] places beneath it. */
-  private fun pushOn(depth: Int, beneath: Int, coveredPosition: Float): StackPush =
+  /** How far this stacked sheet pushes back [sheet], one of those [beneath] it. */
+  private fun pushOn(sheet: Stacking, beneath: List<Stacking>, coveredPosition: Float): StackPush =
     stackPush(
       coveringDetentPositions = state.detentSpecs.map { it.position },
       interpolate = { state.interpolateAtPosition(state.currentSheetHeight(), it) },
       coveredPosition = coveredPosition,
-      depth = depth,
-      beneath = beneath,
+      depth = countOpen(beneath.subList(0, beneath.indexOf(sheet))),
+      beneath = beneath.size,
       levels = pixelLevels,
       open = openProgress,
+      lift = tallestLift(countOpen(beneath)),
     )
 
   /**
@@ -389,18 +423,17 @@ internal class Stacking(
       } else {
         emptyList()
       }
-    // A sheet that is closing is not pushed: the push reads where it rests.
-    val resting = restingPosition
+    // The push reads where the sheet rests, and a closing one where it did.
+    val resting = openRestingPosition
+    val isTallest = resting == (state.detentSpecs.maxOfOrNull { it.position } ?: 0f)
+    val lift = if (isTallest) tallestLift(countOpen(beneathOf[this].orEmpty())) else 0f
     val pushes = above.mapNotNull { other ->
-      val beneath = beneathOf[other] ?: return@mapNotNull null
-      val depth = beneath.indexOf(this)
-      if (depth == -1) null else other.pushOn(depth, beneath.size, resting)
+      val beneath = beneathOf[other]?.takeIf { this in it } ?: return@mapNotNull null
+      other.pushOn(this, beneath, resting + lift)
     }
     val push = foldStackPushes(pushes)
     if (push == null) {
-      val dim = closingStackDim(lastDimColor, resting, above.map { it.openProgress })
-      if (dim == null) lastDimColor = null
-      card.setStackDim(dim?.color, dim?.opacity ?: 0f, null, 0f)
+      card.setStackDim(null, 0f, null, 0f)
       resetPush()
       return above
     }
@@ -408,7 +441,6 @@ internal class Stacking(
     // [stackDimLayers]).
     val dims = foldStackDims(stackDimLayers(pushes))!!
     val over = dims.over
-    lastDimColor = if (over != null && over.opacity >= 0.5f) over.color else dims.base.color
     card.setStackDim(dims.base.color, dims.base.opacity, over?.color, over?.opacity ?: 0f)
 
     val (left, right) = card.cardSidesAt(resting)
@@ -438,6 +470,13 @@ internal class Stacking(
     // Every attached sheet. Few enough that each update walks them all.
     private val sheets = mutableListOf<WeakReference<Stacking>>()
 
+    /**
+     * How many sheets these count as in a stack. One that opens or closes counts only as far as it
+     * is open, so the sheets around it ease to their new levels.
+     */
+    private fun countOpen(stack: List<Stacking>): Float =
+      stack.fold(0f) { total, sheet -> total + sheet.openProgress }
+
     /** Brings the stack up to date after a sheet moved. Free while no sheet is stacked. */
     fun updateAll() {
       if (sheets.none { it.get()?.stacked == true }) return
@@ -455,6 +494,7 @@ internal class Stacking(
       val participants = all.filter { it.isParticipant }
       val beneathOf = HashMap<Stacking, List<Stacking>>()
       for (sheet in participants) {
+        if (sheet.restingPosition > 0f) sheet.lastOpenIndex = sheet.state.targetIndex
         if (sheet.stacked) beneathOf[sheet] = sheet.sheetsBeneath(participants)
       }
       for (sheet in all) {
@@ -462,7 +502,10 @@ internal class Stacking(
         // A stacked sheet not laid out yet keeps its first guess.
         when {
           !sheet.stacked -> sheet.setDrop(0f)
-          beneath != null -> sheet.setDrop(stackDrop(sheet.pixelLevels, beneath.size))
+          beneath != null -> {
+            val resting = beneath.count { it.restingPosition > 0f }
+            sheet.setDrop(stackDrop(sheet.pixelLevels, resting.toFloat()))
+          }
         }
       }
       // How open the sheets beneath each stacked sheet are, which dim the background already.

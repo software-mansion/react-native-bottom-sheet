@@ -55,7 +55,7 @@ class StackingTest {
       detents,
       interpolateAt(driverPosition, detents),
       coveredPosition,
-      depth,
+      depth.toFloat(),
       beneath,
       levels,
       open,
@@ -167,22 +167,22 @@ class StackingTest {
 
   @Test
   fun `the peeks add up, the last one repeating`() {
-    assertEquals(0f, peekThrough(FAN3, 0), 0f)
-    assertEquals(10f, peekThrough(FAN3, 1), 0f)
-    assertEquals(18f, peekThrough(FAN3, 2), 0f)
-    assertEquals(24f, peekThrough(FAN3, 3), 0f)
-    assertEquals(30f, peekThrough(FAN3, 4), 0f)
+    assertEquals(0f, peekThrough(FAN3, 0f), 0f)
+    assertEquals(10f, peekThrough(FAN3, 1f), 0f)
+    assertEquals(18f, peekThrough(FAN3, 2f), 0f)
+    assertEquals(24f, peekThrough(FAN3, 3f), 0f)
+    assertEquals(30f, peekThrough(FAN3, 4f), 0f)
   }
 
   @Test
   fun `a stacked sheet drops by the peeks of the sheets beneath, up to every level`() {
-    assertEquals(0f, stackDrop(FAN3, 0), 0f)
-    assertEquals(10f, stackDrop(FAN3, 1), 0f)
-    assertEquals(18f, stackDrop(FAN3, 2), 0f)
-    assertEquals(24f, stackDrop(FAN3, 3), 0f)
-    assertEquals(24f, stackDrop(FAN3, 5), 0f)
-    assertEquals(0f, stackDrop(DEFAULT, 0), 0f)
-    assertEquals(PEEK, stackDrop(DEFAULT, 3), 0f)
+    assertEquals(0f, stackDrop(FAN3, 0f), 0f)
+    assertEquals(10f, stackDrop(FAN3, 1f), 0f)
+    assertEquals(18f, stackDrop(FAN3, 2f), 0f)
+    assertEquals(24f, stackDrop(FAN3, 3f), 0f)
+    assertEquals(24f, stackDrop(FAN3, 5f), 0f)
+    assertEquals(0f, stackDrop(DEFAULT, 0f), 0f)
+    assertEquals(PEEK, stackDrop(DEFAULT, 3f), 0f)
   }
 
   @Test
@@ -267,7 +267,7 @@ class StackingTest {
       shift,
       fullShift,
       StackLevel(10f, widthInset, 1),
-      depth,
+      depth.toFloat(),
       open = 1f,
       slides = true,
     )
@@ -357,20 +357,30 @@ class StackingTest {
     assertEquals(byC.shift, fold.shift, 1e-4f)
   }
 
-  // MARK: A closing sheet's dim
-
   @Test
-  fun `a closing sheet keeps its last dim, fading with the most open sheet above`() {
-    assertEquals(StackDim(7, 0.8f), closingStackDim(7, 0f, listOf(0.3f, 0.8f)))
-    assertEquals(StackDim(7, 0f), closingStackDim(7, 0f, listOf(0f)))
+  fun `a sheet eases to its new level as one above it closes`() {
+    // A under B under C. B is closing, so it counts for half, and A is halfway between its levels.
+    val push =
+      stackPush(
+        listOf(0f, 400f, 790f),
+        interpolateAt(790f, listOf(0f, 400f, 790f)),
+        coveredPosition = 800f,
+        depth = 0.5f,
+        beneath = 2,
+        levels = FAN3,
+        open = 1f,
+        // C's detents already rest higher, by the 4 of B's peek that is left to go.
+        lift = -4f,
+      )
+    assertEquals(44f, push.widthInset, 1e-4f)
+    assertEquals(0f, push.shift, 1e-4f)
+    assertEquals(
+      StackDims(StackDim(1, 0.5f), StackDim(2, 0.5f)),
+      foldStackDims(stackDimLayers(listOf(push))),
+    )
   }
 
-  @Test
-  fun `a sheet keeps no dim open, never dimmed, or with nothing stacked above`() {
-    assertNull(closingStackDim(7, 400f, listOf(1f)))
-    assertNull(closingStackDim(null, 0f, listOf(1f)))
-    assertNull(closingStackDim(7, 0f, emptyList()))
-  }
+  // MARK: Dims
 
   @Test
   fun `no sheet above dims nothing`() {

@@ -90,6 +90,16 @@ extension BottomSheetHostingView {
     return stacked && spec.insets.top == nil ? max(0, available - stackDrop) : available
   }
 
+  /// How much lower the stack's drop makes the tallest detent rest, or nil when
+  /// it doesn't reach the height the drop caps.
+  var tallestDrop: CGFloat? {
+    guard stacked, let spec = rawDetentSpecs.last, let tallest = detentSpecs.last,
+          spec.insets.top == nil
+    else { return nil }
+    let cap = tallestCardHeight(for: spec) + spec.insets.bottom
+    return tallest.position >= cap - 0.5 ? stackDrop : nil
+  }
+
   /// The natively measured inset of the content region: the gap between the
   /// sheet's height and `contentRegionHeight`, negative when the region outgrows
   /// the sheet. Reported into the shadow tree, where it sizes the content wrapper.

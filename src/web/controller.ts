@@ -14,6 +14,7 @@ import {
   isInvalidContentDetentTarget,
   resolveDetentSpecs,
   surfaceOverflow,
+  tallestDrop,
 } from './detents';
 import { clamp, processedColorToCss, readSafeAreaTop } from './dom';
 import { SheetGestures } from './gestures';
@@ -516,6 +517,10 @@ export class BottomSheetWebController {
       over.style.backgroundColor = processedColorToCss(overColor);
     }
     over.style.opacity = String(overColor === null ? 0 : overOpacity);
+  }
+
+  get tallestDrop() {
+    return tallestDrop(this);
   }
 
   setStackDrop(drop: number) {

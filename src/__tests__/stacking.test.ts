@@ -80,6 +80,7 @@ const makeSheet = (options: {
     hostRect: { left: 0, top: 0, width: WIDTH, height: HOST_HEIGHT } as DOMRect,
     cardSides: () => ({ left: 0, right: WIDTH }),
     drop: 0,
+    tallestDrop: null,
     transform: null,
     dim: { color: null, opacity: 0 },
     dimOver: { color: null, opacity: 0 },
@@ -485,7 +486,85 @@ describe('applyStacks', () => {
     // Closing: its target is the closed detent while it still shows.
     (beneath as { targetIndex: number }).targetIndex = 0;
     applyStacks();
-    expect(beneath.transform).toBeNull();
+    // It doesn't jump back either: it stays as it is while it slides away.
+    expect(beneath.transform?.scale).toBeCloseTo(1 - 32 / WIDTH, 6);
     expect(beneath.dim).toEqual({ color: DEFAULT.dimColor, opacity: 1 });
+
+    beneath.moveTo(0);
+    applyStacks();
+    expect(beneath.transform).toBeNull();
+    expect(beneath.dim.color).toBeNull();
+  });
+
+  test('eases the sheets around one that closes in the middle of the stack', () => {
+    const a = makeSheet({ openOrder: 1, open: FULL, stackLevels: FAN3 });
+    const b = makeSheet({ openOrder: 2, open: FULL - 10, stackLevels: FAN3 });
+    const c = makeSheet({ openOrder: 3, open: FULL - 18, stackLevels: FAN3 });
+    (c as { tallestDrop: number }).tallestDrop = 18;
+    register(a, b, c);
+    const before = [a, b].map((sheet) => ({
+      transform: sheet.transform,
+      dim: sheet.dim,
+      dimOver: sheet.dimOver,
+    }));
+    expect(a.transform?.scale).toBeCloseTo(1 - 56 / WIDTH, 6);
+
+    // Closing, but not moved yet: nothing changes but the drop, which lets the
+    // top sheet rise.
+    (b as { targetIndex: number }).targetIndex = 0;
+    (c.detents[1] as { position: number }).position = FULL - 10;
+    (c as { tallestDrop: number }).tallestDrop = 10;
+    (c as { translateY: number }).translateY = HOST_HEIGHT - (FULL - 10);
+    applyStacks();
+    expect(c.drop).toBe(10);
+    expect(
+      [a, b].map((sheet) => ({
+        transform: sheet.transform,
+        dim: sheet.dim,
+        dimOver: sheet.dimOver,
+      }))
+    ).toEqual(before);
+
+    // Halfway, the one behind is halfway between its two levels.
+    (b as { translateY: number }).translateY = HOST_HEIGHT - (FULL - 10) / 2;
+    applyStacks();
+    expect(a.transform?.scale).toBeCloseTo(1 - 44 / WIDTH, 6);
+    expect(b.transform?.scale).toBeCloseTo(1 - 32 / WIDTH, 6);
+    expect(a.dim).toEqual({ color: FAN3[0]!.dimColor, opacity: 0.5 });
+    expect(a.dimOver).toEqual({ color: FAN3[1]!.dimColor, opacity: 0.5 });
+
+    b.moveTo(0);
+    applyStacks();
+    expect(a.transform?.scale).toBeCloseTo(1 - 32 / WIDTH, 6);
+    expect(a.dim).toEqual({ color: FAN3[0]!.dimColor, opacity: 1 });
+    expect(b.transform).toBeNull();
+  });
+
+  test('keeps the edges in place as the drop of the sheet above changes at once', () => {
+    const a = makeSheet({ openOrder: 1, open: FULL, stackLevels: FAN3 });
+    const b = makeSheet({ openOrder: 2, open: FULL - 10, stackLevels: FAN3 });
+    const c = makeSheet({ openOrder: 3, open: FULL - 18, stackLevels: FAN3 });
+    for (const [sheet, drop] of [
+      [a, 0],
+      [b, 10],
+      [c, 18],
+    ] as const) {
+      (sheet as { tallestDrop: number }).tallestDrop = drop;
+    }
+    register(a, b, c);
+    expect(a.transform?.shift).toBeCloseTo(0, 6);
+
+    // Its detents resolve higher as soon as the middle sheet starts closing.
+    (b as { targetIndex: number }).targetIndex = 0;
+    (c.detents[1] as { position: number }).position = FULL - 10;
+    (c as { tallestDrop: number }).tallestDrop = 10;
+    (c as { translateY: number }).translateY = HOST_HEIGHT - (FULL - 10);
+    applyStacks();
+    expect(a.transform?.shift).toBeCloseTo(0, 6);
+    expect(b.transform?.shift).toBeCloseTo(2, 6);
+
+    (b as { translateY: number }).translateY = HOST_HEIGHT - (FULL - 10) / 2;
+    applyStacks();
+    expect(a.transform?.shift).toBeCloseTo(0, 6);
   });
 });

@@ -67,6 +67,32 @@ const tallestCardHeight = (
     : available;
 
 /**
+ * How much lower the stack's drop makes the tallest detent rest, or null when
+ * it doesn't reach the height the drop caps.
+ */
+export const tallestDrop = (
+  host: DetentsHost & { readonly detents: ReadonlyArray<ResolvedDetent> }
+) => {
+  const spec = host.rawDetents[host.rawDetents.length - 1];
+  const tallest = host.detents[host.detents.length - 1];
+  if (
+    spec === undefined ||
+    tallest === undefined ||
+    host.config?.stacked !== true ||
+    !spec.usesStatusBarTopInset
+  ) {
+    return null;
+  }
+  const available = availableCardHeight(
+    spec,
+    host.hostHeight,
+    host.statusBarOverlap
+  );
+  const cap = tallestCardHeight(host, spec, available) + spec.insetBottom;
+  return tallest.position >= cap - 0.5 ? host.stackDrop : null;
+};
+
+/**
  * The tallest the card gets at a detent. A `content` detent is bounded by the
  * space its insets leave alone, since it is measured from the content region.
  */

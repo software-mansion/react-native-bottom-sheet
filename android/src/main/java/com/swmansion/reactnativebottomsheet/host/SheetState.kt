@@ -160,6 +160,18 @@ internal class SheetState(val hostView: ViewGroup, val sheetContainer: BottomShe
     }
   }
 
+  // How much lower the stack's drop makes the tallest detent rest, or null when it doesn't reach
+  // the
+  // height the drop caps.
+  val tallestDrop: Float?
+    get() {
+      val spec = rawDetentSpecs.lastOrNull() ?: return null
+      val tallest = detentSpecs.lastOrNull() ?: return null
+      if (!stacked || spec.insets.top != null) return null
+      val cap = tallestCardHeight(spec) + spec.insets.bottom
+      return if (tallest.position >= cap - 0.5f) stackDrop else null
+    }
+
   // Interpolates a per-detent value (one per detent, by index) by the sheet
   // position, using each detent's resolved position as the breakpoint.
   fun interpolateAtPosition(position: Float, values: List<Float>): Float {
