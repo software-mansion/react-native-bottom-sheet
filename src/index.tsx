@@ -14,6 +14,7 @@ export type {
   Detent,
   DetentConfig,
   DetentInsets,
+  DetentSurfaceStyle,
   DetentValue,
   ModalDetent,
   ModalDetentConfig,

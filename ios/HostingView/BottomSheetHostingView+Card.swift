@@ -65,7 +65,7 @@ extension BottomSheetHostingView {
     radii += Array(repeating: 0, count: 4 - radii.count)
     guard radii != cornerRadii else { return }
     cornerRadii = radii
-    updateCardShape()
+    updateCardShape(refreshSettle: detentCornerRadii != nil)
   }
 
   public func setSurfaceShadows(_ values: [NSDictionary]) {
@@ -89,7 +89,7 @@ extension BottomSheetHostingView {
     let curve: CALayerCornerCurve = value == "continuous" ? .continuous : .circular
     guard curve != cornerCurve else { return }
     cornerCurve = curve
-    updateCardShape()
+    updateCardShape(refreshSettle: detentCornerRadii != nil)
   }
 
   public var currentContentOffsetY: CGFloat {
@@ -116,7 +116,7 @@ extension BottomSheetHostingView {
   }
 
   var isCardShaped: Bool {
-    hasCardGaps || cornerRadii.contains { $0 > 0 }
+    hasCardGaps || detentCornerRadii != nil || cornerRadii.contains { $0 > 0 }
   }
 
   /// Moves the sheet and keeps the card in step with it.
@@ -161,16 +161,29 @@ extension BottomSheetHostingView {
     )
   }
 
-  /// The card's outline in `rect`. A positive `outset` grows the outline and
-  /// its rounded corners, as a `boxShadow` spread does; sharp corners stay
-  /// sharp. Clip, shadows and hit testing all read this one outline, so they
+  /// The card's corner radii at `position`, grown by `spread` for a shadow.
+  func cardCornerRadii(forPosition position: CGFloat, spread: CGFloat = 0) -> [CGFloat] {
+    guard let styles = detentCornerRadii else {
+      return cornerRadii.map { spreadCornerRadius($0, by: spread) }
+    }
+    return resolveDetentCornerRadii(
+      position: max(position, firstOpenDetentPosition),
+      detents: detentSpecs,
+      styles: styles,
+      surface: cornerRadii,
+      spread: spread
+    )
+  }
+
+  /// The card's outline in `rect` grown by `outset`, with `radii` as its
+  /// corners: for a shadow, the ones `cardCornerRadii` grew by the same
+  /// spread. Clip, shadows and hit testing all read this one outline, so they
   /// share the corner curve: continuous corners trace the same curve as
   /// `CALayer.cornerCurve = .continuous`.
-  func cardPath(in cardRect: CGRect, outset: CGFloat = 0) -> CGPath {
+  func cardPath(in cardRect: CGRect, radii grown: [CGFloat], outset: CGFloat = 0) -> CGPath {
     let rect = cardRect.insetBy(dx: -outset, dy: -outset)
     // A negative spread can leave no shape, which then casts no shadow.
     guard !rect.isNull else { return CGMutablePath() }
-    let grown = cornerRadii.map { $0 > 0 ? max(0, $0 + outset) : 0 }
     // Corner transforms map the top-right corner's local frame (origin at the
     // corner, x leftward-negative along the top edge, y down the right edge)
     // onto each corner, clockwise from the top right.
@@ -194,10 +207,13 @@ extension BottomSheetHostingView {
       path.move(to: CGPoint(x: rect.minX + clamped[3].0, y: rect.minY))
       for (radius, transform) in clamped {
         path.addLine(to: CGPoint(x: -radius, y: 0).applying(transform))
-        path.addArc(
-          tangent1End: CGPoint.zero.applying(transform),
-          tangent2End: CGPoint(x: 0, y: radius).applying(transform),
-          radius: radius
+        // A curve even at radius zero keeps the path's elements the same,
+        // so Core Animation can interpolate a corner to and from square.
+        let controlOffset = radius * (1 - 0.5522847498)
+        path.addCurve(
+          to: CGPoint(x: 0, y: radius).applying(transform),
+          control1: CGPoint(x: -controlOffset, y: 0).applying(transform),
+          control2: CGPoint(x: 0, y: controlOffset).applying(transform)
         )
       }
     }
@@ -207,7 +223,7 @@ extension BottomSheetHostingView {
 
   /// Masks the card's interior out of a shadow: everything the shadow can
   /// reach, minus the card, with an even-odd fill.
-  private func shadowMaskPath(in cardRect: CGRect, for shadow: CardShadow) -> CGPath {
+  private func shadowMaskPath(in cardRect: CGRect, radii: [CGFloat], for shadow: CardShadow) -> CGPath {
     // Past three sigma (1.5 blur radii) a Gaussian blur adds nothing visible.
     let reach = 1.5 * shadow.blurRadius + abs(shadow.spreadDistance) + 1
     let path = CGMutablePath()
@@ -217,7 +233,7 @@ extension BottomSheetHostingView {
         .union(cardRect)
         .insetBy(dx: -reach, dy: -reach)
     )
-    path.addPath(cardPath(in: cardRect))
+    path.addPath(cardPath(in: cardRect, radii: radii))
     return path
   }
 
@@ -225,14 +241,22 @@ extension BottomSheetHostingView {
   /// content are never resized, so no Fabric layout runs.
   func applyCardGeometry(forPosition position: CGFloat) {
     let rect = cardRect(forPosition: position)
+    let radii = cardCornerRadii(forPosition: position)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     clipContainer.layer.position = rect.origin
     clipContainer.layer.bounds = rect
-    cardMask?.path = cardPath(in: rect)
+    if let animatedCornerIndex {
+      clipContainer.layer.cornerRadius = radii[animatedCornerIndex]
+    }
+    cardMask?.path = cardPath(in: rect, radii: radii)
     for (layer, shadow) in zip(shadowLayers, cardShadows) {
-      layer.shadowPath = cardPath(in: rect, outset: shadow.spreadDistance)
-      (layer.mask as? CAShapeLayer)?.path = shadowMaskPath(in: rect, for: shadow)
+      layer.shadowPath = cardPath(
+        in: rect,
+        radii: cardCornerRadii(forPosition: position, spread: shadow.spreadDistance),
+        outset: shadow.spreadDistance
+      )
+      (layer.mask as? CAShapeLayer)?.path = shadowMaskPath(in: rect, radii: radii, for: shadow)
     }
     for view in clipContainer.subviews {
       view.layer.transform = contentTransform(of: view, in: rect)
@@ -303,49 +327,48 @@ extension BottomSheetHostingView {
   /// Chooses how the card is clipped. Corners sharing one radius use the
   /// layer's own corner rounding (which honors `cornerCurve`); differing radii
   /// fall back to a mask drawn from `cardPath`, in the same curve.
-  func updateCardShape() {
-    let rounded = cornerRadii.filter { $0 > 0 }
+  func updateCardShape(refreshSettle: Bool = false) {
+    let corners: [CACornerMask] = [
+      .layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner, .layerMinXMaxYCorner,
+    ]
+    let roundedMask = zip(cornerRadii, corners).reduce(into: CACornerMask()) { mask, corner in
+      if corner.0 > 0 {
+        mask.insert(corner.1)
+      }
+    }
     clipContainer.clipsToBounds = isCardShaped
-    if let radius = rounded.first, rounded.allSatisfy({ abs($0 - radius) < 0.01 }) {
-      var corners: CACornerMask = []
-      if cornerRadii[0] > 0 {
-        corners.insert(.layerMinXMinYCorner)
-      }
-      if cornerRadii[1] > 0 {
-        corners.insert(.layerMaxXMinYCorner)
-      }
-      if cornerRadii[2] > 0 {
-        corners.insert(.layerMaxXMaxYCorner)
-      }
-      if cornerRadii[3] > 0 {
-        corners.insert(.layerMinXMaxYCorner)
-      }
+    animatedCornerIndex = detentCornerLayerIndex(
+      surface: cornerRadii,
+      styles: detentCornerRadii ?? []
+    )
+    if let animatedCornerIndex {
+      let radius = cornerRadii[animatedCornerIndex]
       clipContainer.layer.cornerRadius = radius
-      clipContainer.layer.maskedCorners = corners
+      clipContainer.layer.maskedCorners = cornerRadii.allSatisfy { $0 == radius }
+        ? CACornerMask(corners)
+        : roundedMask
       clipContainer.layer.cornerCurve = cornerCurve
       clipContainer.layer.mask = nil
       cardMask = nil
-    } else if !rounded.isEmpty {
+    } else {
       clipContainer.layer.cornerRadius = 0
       let mask = cardMask ?? CAShapeLayer()
       mask.frame = .zero
       clipContainer.layer.mask = mask
       cardMask = mask
-    } else {
-      clipContainer.layer.cornerRadius = 0
-      clipContainer.layer.mask = nil
-      cardMask = nil
     }
-    // A shape change mid-settle cannot retarget the running card animations;
-    // they finish against the old shape, and the model geometry set here takes
-    // over once they end.
     applyCardGeometry(forPosition: sheetContainerHeight - sheetContainer.transform.ty)
+    if refreshSettle, let cardSettleAnimation {
+      clipContainer.layer.removeAnimation(forKey: Self.cardCornerRadiusAnimationKey)
+      addCardAnimations(matching: cardSettleAnimation)
+    }
   }
 
   /// Animates the card along the same spring samples, timing and clock as the
   /// sheet's settle animation, so the card's height follows the sheet frame
   /// for frame on the render server.
   func addCardAnimations(matching sheetAnimation: CAKeyframeAnimation) {
+    cardSettleAnimation = sheetAnimation
     // An unclipped card without shadows draws nothing that follows its
     // geometry; the model geometry is enough.
     guard isCardShaped || !cardShadows.isEmpty else { return }
@@ -354,6 +377,8 @@ extension BottomSheetHostingView {
     }
     guard !samples.isEmpty else { return }
     let rects = cardRects(forSamples: samples)
+    let radii = samples.map { cardCornerRadii(forPosition: sheetContainerHeight - $0) }
+    let shapes = Array(zip(rects, radii))
     let keyframes = { (keyPath: String, values: [Any]) in
       Self.cardKeyframes(keyPath, values, matching: sheetAnimation)
     }
@@ -366,19 +391,32 @@ extension BottomSheetHostingView {
       keyframes("position", rects.map { NSValue(cgPoint: $0.origin) }),
       forKey: Self.cardPositionAnimationKey
     )
-    cardSettleAnimation = sheetAnimation
     addContentAnimation()
+    if let animatedCornerIndex {
+      clipContainer.layer.add(
+        keyframes("cornerRadius", radii.map { $0[animatedCornerIndex] }),
+        forKey: Self.cardCornerRadiusAnimationKey
+      )
+    }
     cardMask?.add(
-      keyframes("path", rects.map { cardPath(in: $0) }),
+      keyframes("path", shapes.map { cardPath(in: $0.0, radii: $0.1) }),
       forKey: Self.cardMaskAnimationKey
     )
     for (layer, shadow) in zip(shadowLayers, cardShadows) {
+      let shadowRadii = samples.map {
+        cardCornerRadii(
+          forPosition: sheetContainerHeight - $0,
+          spread: shadow.spreadDistance
+        )
+      }
       layer.add(
-        keyframes("shadowPath", rects.map { cardPath(in: $0, outset: shadow.spreadDistance) }),
+        keyframes("shadowPath", zip(rects, shadowRadii).map {
+          cardPath(in: $0.0, radii: $0.1, outset: shadow.spreadDistance)
+        }),
         forKey: Self.cardShadowAnimationKey
       )
       layer.mask?.add(
-        keyframes("path", rects.map { shadowMaskPath(in: $0, for: shadow) }),
+        keyframes("path", shapes.map { shadowMaskPath(in: $0.0, radii: $0.1, for: shadow) }),
         forKey: Self.cardShadowMaskAnimationKey
       )
     }
@@ -442,6 +480,7 @@ extension BottomSheetHostingView {
     sheetContainer.layer.removeAnimation(forKey: Self.springAnimationKey)
     clipContainer.layer.removeAnimation(forKey: Self.cardBoundsAnimationKey)
     clipContainer.layer.removeAnimation(forKey: Self.cardPositionAnimationKey)
+    clipContainer.layer.removeAnimation(forKey: Self.cardCornerRadiusAnimationKey)
     clipContainer.subviews.forEach { $0.layer.removeAnimation(forKey: Self.cardContentAnimationKey) }
     cardMask?.removeAnimation(forKey: Self.cardMaskAnimationKey)
     for layer in shadowLayers {

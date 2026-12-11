@@ -24,17 +24,57 @@ internal class Card(
   var shadowContentOffsetX = 0f
   var shadowContentScale = 1f
 
+  private val surfaceRadii = FloatArray(4)
+  private val interpolatedRadii = FloatArray(4)
+  private var shadows: List<CardShadow> = emptyList()
+  private var shadowRadii: List<FloatArray> = emptyList()
+  private var detentCornerRadii: List<List<Float>?>? = null
+  private var cornerRadiiDirty = false
+
   /** Physical corner radii of the card in dp: top-left, top-right, bottom-right, bottom-left. */
   fun setSurfaceCornerRadii(values: List<Float>) {
-    val radii = FloatArray(4) { (values.getOrNull(it) ?: 0f).coerceAtLeast(0f) * state.density }
-    clipContainer.setCornerRadii(radii)
-    for (shadowView in shadowViews) shadowView.setCornerRadii(radii)
+    for (i in surfaceRadii.indices) {
+      surfaceRadii[i] = (values.getOrNull(i) ?: 0f).coerceAtLeast(0f) * state.density
+    }
+    cornerRadiiDirty = true
     updateCardGeometry()
+  }
+
+  fun setDetentCornerRadii(values: List<List<Float>?>?) {
+    if (detentCornerRadii == values) return
+    detentCornerRadii = values
+    updateClipping()
+    cornerRadiiDirty = true
+    updateCardGeometry()
+  }
+
+  fun updateClipping() {
+    clipContainer.setClipsToCard(state.hasCardGaps || detentCornerRadii != null)
+  }
+
+  private fun updateCornerRadii(position: Float) {
+    val styles = detentCornerRadii
+    if (!cornerRadiiDirty && styles == null) return
+    cornerRadiiDirty = false
+    val radii = interpolatedRadii
+    resolveCornerRadii(position, state.detentSpecs, styles.orEmpty(), surfaceRadii, radii)
+    for (i in shadows.indices) {
+      resolveCornerRadii(
+        position,
+        state.detentSpecs,
+        styles.orEmpty(),
+        surfaceRadii,
+        shadowRadii[i],
+        shadows[i].spreadDistance,
+      )
+    }
+    clipContainer.setCornerRadii(radii)
+    for (shadowView in shadowViews) shadowView.setCornerRadii(radii, shadowRadii)
   }
 
   /** Outset card shadows, with lengths in dp. */
   fun setSurfaceShadows(values: List<CardShadow>) {
-    val shadows = values.map {
+    shadows = values.map {
       it.copy(
         offsetX = it.offsetX * state.density,
         offsetY = it.offsetY * state.density,
@@ -42,6 +82,8 @@ internal class Card(
         spreadDistance = it.spreadDistance * state.density,
       )
     }
+    shadowRadii = shadows.map { FloatArray(4) }
+    cornerRadiiDirty = true
     for (shadowView in shadowViews) shadowView.setShadows(shadows)
     updateCardGeometry()
   }
@@ -91,6 +133,7 @@ internal class Card(
     val left = span.left
     val right = left + span.width
     val bottom = cardBottomAt(position, insets)
+    updateCornerRadii(position)
     clipContainer.setCard(left, 0f, right, bottom)
     updateContentTransform(left, right)
     updateCardShadows(left, right, bottom)

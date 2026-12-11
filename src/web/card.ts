@@ -32,7 +32,9 @@ const NO_INSETS = { insetLeft: 0, insetRight: 0, insetBottom: 0 };
 export class SheetCard {
   /** The card's CSS corner radii, even while none is rounded. */
   private cardCorners = '';
-  private isCardRounded = false;
+  private hasDetentCornerRadii = false;
+  private cornerRadiiDirty = true;
+  private appliedCornerRadii = [NaN, NaN, NaN, NaN];
   private appliedContentTransform: string | null = null;
   private appliedCardHeight = NaN;
   private appliedCardLeft = NaN;
@@ -43,22 +45,20 @@ export class SheetCard {
 
   resetContentTransform() {
     this.appliedContentTransform = null;
+    this.appliedCornerRadii.fill(NaN);
   }
 
   /**
-   * Applies the card's corners and shadows. They change only with the props,
-   * so per-frame updates touch the card's height and clip alone.
+   * Applies the card's shadow style and invalidates its cached geometry.
    */
   updateCardShape() {
     const { elements, config } = this.host;
     if (elements === null || config === null) return;
     const { shadow } = elements;
-    const corners = [0, 1, 2, 3]
-      .map((corner) => `${config.cornerRadii[corner] ?? 0}px`)
-      .join(' ');
-    this.cardCorners = corners;
-    this.isCardRounded = config.cornerRadii.some((radius) => radius > 0);
-    shadow.style.borderRadius = corners;
+    this.cornerRadiiDirty = true;
+    this.hasDetentCornerRadii = config.detents.some((detent) =>
+      Boolean(detent.cornerRadii?.length)
+    );
     shadow.style.boxShadow = config.shadows
       .map(
         ({ offsetX, offsetY, blurRadius, spreadDistance, color }) =>
@@ -105,7 +105,9 @@ export class SheetCard {
       content.style.transform = transform;
     }
 
+    const cornersChanged = this.updateCornerRadii(position);
     if (
+      !cornersChanged &&
       cardHeight === this.appliedCardHeight &&
       clipInset === this.appliedClipInset &&
       left === this.appliedCardLeft &&
@@ -124,6 +126,56 @@ export class SheetCard {
     card.style.clipPath = this.clipsToCard()
       ? `inset(0px ${right}px ${clipInset}px ${left}px round ${this.cardCorners})`
       : '';
+  }
+
+  private updateCornerRadii(position: number) {
+    if (!this.cornerRadiiDirty && !this.hasDetentCornerRadii) return false;
+    const { config, detents, elements } = this.host;
+    if (config === null || elements === null) return false;
+    this.cornerRadiiDirty = false;
+    let lowerRadii: readonly number[] | undefined;
+    let upperRadii: readonly number[] | undefined;
+    let progress = 0;
+    if (detents.length > 0) {
+      const upper = detents.findIndex((detent) => position < detent.position);
+      const lower = upper < 0 ? detents.length - 1 : Math.max(upper - 1, 0);
+      lowerRadii = this.cornerStyleAt(lower);
+      if (upper > lower) {
+        const span = detents[upper]!.position - detents[lower]!.position;
+        upperRadii = this.cornerStyleAt(upper);
+        progress = (position - detents[lower]!.position) / span;
+      }
+    }
+    let changed = false;
+    for (let corner = 0; corner < 4; corner++) {
+      const baseline = config.cornerRadii[corner] ?? 0;
+      const from = lowerRadii?.[corner] ?? baseline;
+      const to = upperRadii?.[corner] ?? baseline;
+      const radius = from + (to - from) * progress;
+      if (this.appliedCornerRadii[corner] !== radius) {
+        this.appliedCornerRadii[corner] = radius;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.cardCorners = this.appliedCornerRadii
+        .map((radius) => `${radius}px`)
+        .join(' ');
+      elements.shadow.style.borderRadius = this.cardCorners;
+    }
+    return changed;
+  }
+
+  private cornerStyleAt(index: number) {
+    const { detents, config } = this.host;
+    const position = detents[index]!.position;
+    let first = index;
+    while (first > 0 && detents[first - 1]!.position === position) first--;
+    for (let member = first; detents[member]?.position === position; member++) {
+      const style = config?.detents[member];
+      if (style?.cornerRadii?.length) return style.cornerRadii;
+    }
+    return undefined;
   }
 
   private currentPosition() {
@@ -173,7 +225,8 @@ export class SheetCard {
   /** Whether the card is cut out of the surface: rounded, or keeping gaps. */
   private clipsToCard() {
     return (
-      this.isCardRounded ||
+      this.hasDetentCornerRadii ||
+      this.appliedCornerRadii.some((radius) => radius > 0) ||
       this.isNarrowedByMaxWidth() ||
       this.host.rawDetents.some(
         (detent) =>
