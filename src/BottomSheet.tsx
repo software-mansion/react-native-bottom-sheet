@@ -344,8 +344,8 @@ export const BottomSheet = (props: BottomSheetProps) => {
   const usesWindowOverlay = modal && windowOverlay;
   // A provider that sets `stacked` stacks every modal sheet within it,
   // `windowOverlay` ones included.
-  const stack = useStackLevels();
-  const isStacked = modal && stack !== null;
+  const stackLevels = useStackLevels();
+  const isStacked = modal && stackLevels !== null;
   // All real geometry — the sheet's frame, the content wrapper's bounds, and
   // the default top inset (the overlapping status-bar inset) — is measured
   // natively from the window the sheet actually lives in and flows into the
@@ -521,7 +521,7 @@ export const BottomSheet = (props: BottomSheetProps) => {
           windowOverlay={usesWindowOverlay}
           openOrder={openOrder}
           stacked={isStacked}
-          stackLevels={isStacked ? stack.levels : undefined}
+          stackLevels={isStacked ? stackLevels : undefined}
           hasCloseRequestHandler={hasCloseRequestHandler}
           scrollExpandCoordination={
             SCROLL_COORDINATION_LEVEL[resolvedExpandCoordination]
@@ -533,11 +533,7 @@ export const BottomSheet = (props: BottomSheetProps) => {
           settleDuration={
             settleDuration === undefined ? 0 : settleDuration / 1000
           }
-          scrimColor={
-            // In a stacked provider, a sheet without its own scrim color dims
-            // the background as native iOS sheets do.
-            scrimColor ?? (isStacked ? stack.scrimColor : undefined)
-          }
+          scrimColor={scrimColor}
           // An empty label would leave the button unlabeled, so it falls back too.
           scrimAccessibilityLabel={scrimAccessibilityLabel || 'Dismiss'}
           surfaceCornerRadii={cornerRadii}

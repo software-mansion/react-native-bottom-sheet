@@ -87,9 +87,9 @@ internal class Card(
       if (overColor == null) 0f else overOpacity,
     )
 
-  // How far a stacked sheet above moves the card up, or down when negative, while it pushes it back
-  // without scaling it, so no pivot can carry the move. The card and its shadows move inside the
-  // sheet container, whose translation stays the sheet's position.
+  // How far the stacked sheets above move the card up, or down when negative, as they push it back.
+  // The card and its shadows move inside the sheet container, whose translation stays the sheet's
+  // position, so in its coordinates, before its scale.
   private var stackShift = 0f
 
   fun setStackShift(shift: Float) {
@@ -231,11 +231,15 @@ internal class Card(
   }
 
   /** Whether `(x, y)`, in host coordinates, falls on the card as it is drawn. */
-  fun cardContains(x: Float, y: Float): Boolean =
-    clipContainer.cardContains(
-      x - state.sheetContainer.left - state.sheetContainer.translationX,
-      y - state.sheetContainer.top - state.sheetContainer.translationY + stackShift,
+  fun cardContains(x: Float, y: Float): Boolean {
+    val container = state.sheetContainer
+    val localX = x - container.left - container.translationX - container.pivotX
+    val localY = y - container.top - container.translationY - container.pivotY
+    return clipContainer.cardContains(
+      localX / container.scaleX + container.pivotX,
+      localY / container.scaleY + container.pivotY + stackShift,
     )
+  }
 
   fun layoutSheetChildren(containerWidth: Int, containerHeight: Int) {
     // The clip container keeps the sheet container's full size, so its

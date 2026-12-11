@@ -199,7 +199,7 @@ public final class BottomSheetHostingView: UIView {
   /// sheets above is still placed as if it rested there, so it doesn't jump.
   var lastOpenIndex: Int?
   /// The `stacked` sheets above this one, which push it back and dim it.
-  var stackAbove: [BottomSheetHostingView] = []
+  var stackAbove: [StackLink] = []
   /// Dims the card while stacked sheets cover it. A layer of the clipping
   /// container, above the surface and content, so it is cut to the card.
   let stackDimLayer = CALayer()

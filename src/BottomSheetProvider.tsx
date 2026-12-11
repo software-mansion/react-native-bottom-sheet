@@ -11,9 +11,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { BottomSheetPortalHostView } from './BottomSheetHostViews';
-import type { ColorValue } from 'react-native';
 import {
-  DEFAULT_STACK_SCRIM_COLOR,
   resolveStackLevels,
   type NativeStackLevel,
   type StackLevel,
@@ -35,15 +33,9 @@ interface PortalContextType {
 
 const PortalContext = createContext<PortalContextType | null>(null);
 
-type StackContext = Readonly<{
-  levels: NativeStackLevel[];
-  /** The scrim color of a sheet that sets none. */
-  scrimColor: ColorValue;
-}>;
-
 // The nearest provider's stack levels, resolved. Null when the modal sheets
 // within it don't stack, or outside a provider.
-const StackLevelsContext = createContext<StackContext | null>(null);
+const StackLevelsContext = createContext<NativeStackLevel[] | null>(null);
 
 /**
  * How the modal sheets push the sheets beneath them back, from the nearest
@@ -108,12 +100,14 @@ export interface BottomSheetProviderProps {
    * default), and as high as any sheet with none beneath it; shorter detents
    * are unaffected. An explicit `topInset` is respected, and
    * the sheets beneath are then shifted up as far as their edges need to show.
-   * A sheet's scrim is not painted over the open sheets beneath it, whose
-   * scrim already dims the background.
+   * A sheet's scrim is not painted over the open sheets beneath it, so the
+   * `scrimColor` of the bottommost open sheet dims the background for the
+   * whole stack.
    *
-   * Only sheets that fill the same area stack. For screens whose sheets
+   * Only sheets that fill the same area and overlap stack. For screens whose sheets
    * shouldn't stack, wrap them in a provider without `stacked`: its sheets
-   * are never pushed back, even by a stacked sheet from another provider.
+   * are never pushed back, and while one is open, the stacked sheets above it
+   * leave those beneath it alone.
    *
    * @default false
    */
@@ -152,11 +146,8 @@ export const BottomSheetProvider = ({
   );
   // Levels apply only to a stacked provider, so one that doesn't stack never
   // validates them.
-  const resolvedStack = useMemo<StackContext>(
-    () => ({
-      levels: resolveStackLevels(stacked ? stackLevels : undefined),
-      scrimColor: DEFAULT_STACK_SCRIM_COLOR,
-    }),
+  const resolvedLevels = useMemo(
+    () => resolveStackLevels(stacked ? stackLevels : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stacked, stackLevelsKey]
   );
@@ -193,7 +184,7 @@ export const BottomSheetProvider = ({
 
   return (
     <PortalContext.Provider value={context}>
-      <StackLevelsContext.Provider value={stacked ? resolvedStack : null}>
+      <StackLevelsContext.Provider value={stacked ? resolvedLevels : null}>
         {children}
         <PortalHost />
       </StackLevelsContext.Provider>

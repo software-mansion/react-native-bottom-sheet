@@ -203,6 +203,8 @@ const StackedSheetsDemo = ({
           detents={[0, '50%', '100%']}
           index={indices[sheet]!}
           onIndexChange={(index) => setIndex(sheet, index)}
+          // What native iOS sheets dim the background by.
+          scrimColor="rgba(0, 0, 0, 0.2)"
           surfaceStyle={styles.card}
           surface={
             <View

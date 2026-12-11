@@ -52,6 +52,9 @@ const makeSheet = (options: {
   shorter?: number;
   stacked?: boolean;
   stackLevels?: ReadonlyArray<WebStackLevel>;
+  windowOverlay?: boolean;
+  /** The sides of the sheet's column, the whole host without any. */
+  column?: { left: number; right: number };
 }): FakeSheet => {
   const positions = [
     0,
@@ -61,7 +64,7 @@ const makeSheet = (options: {
   const sheet: FakeSheet = {
     config: {
       modal: true,
-      windowOverlay: false,
+      windowOverlay: options.windowOverlay ?? false,
       openOrder: options.openOrder,
       stacked: options.stacked ?? true,
       stackLevels: options.stackLevels ?? [],
@@ -78,6 +81,8 @@ const makeSheet = (options: {
     hostHeight: HOST_HEIGHT,
     translateY: HOST_HEIGHT - options.open,
     hostRect: { left: 0, top: 0, width: WIDTH, height: HOST_HEIGHT } as DOMRect,
+    isHostShown: true,
+    columnSides: options.column ?? { left: 0, right: WIDTH },
     cardSides: () => ({ left: 0, right: WIDTH }),
     drop: 0,
     tallestDrop: null,
@@ -566,5 +571,101 @@ describe('applyStacks', () => {
     (b as { translateY: number }).translateY = HOST_HEIGHT - (FULL - 10) / 2;
     applyStacks();
     expect(a.transform?.shift).toBeCloseTo(0, 6);
+  });
+
+  test('stops at an open sheet that does not stack', () => {
+    const a = makeSheet({ openOrder: 1, open: FULL });
+    const b = makeSheet({ openOrder: 2, open: FULL, stacked: false });
+    const c = makeSheet({ openOrder: 3, open: FULL });
+    register(a, b, c);
+    expect(a.transform).toBeNull();
+    expect(a.dim.color).toBeNull();
+    expect(c.drop).toBe(0);
+    expect(c.scrimPaint).toBe(1);
+
+    // As it closes, the stack above takes hold of the sheet beneath it.
+    (b as { targetIndex: number }).targetIndex = 0;
+    applyStacks();
+    expect(a.dim.opacity).toBe(0);
+    expect(a.transform).toBeNull();
+    (b as { translateY: number }).translateY = HOST_HEIGHT - FULL / 2;
+    applyStacks();
+    expect(a.transform?.scale).toBeCloseTo(1 - 16 / WIDTH, 6);
+    expect(a.dim.opacity).toBeCloseTo(0.5, 6);
+    expect(c.scrimPaint).toBeCloseTo(0.5, 6);
+
+    b.moveTo(0);
+    applyStacks();
+    expect(a.transform?.scale).toBeCloseTo(1 - 32 / WIDTH, 6);
+    expect(c.drop).toBe(10);
+    expect(c.scrimPaint).toBe(0);
+  });
+
+  test('stops at a sheet that does not stack among window overlays', () => {
+    const a = makeSheet({ openOrder: 9, open: FULL });
+    const b = makeSheet({
+      openOrder: 1,
+      open: FULL,
+      stacked: false,
+      windowOverlay: true,
+    });
+    const c = makeSheet({ openOrder: 2, open: FULL, windowOverlay: true });
+    register(a, b, c);
+    expect(a.transform).toBeNull();
+    expect(c.scrimPaint).toBe(1);
+  });
+
+  test('leaves sheets side by side alone, but not a narrower one over a wider', () => {
+    const left = makeSheet({
+      openOrder: 1,
+      open: FULL,
+      column: { left: 0, right: 180 },
+    });
+    const right = makeSheet({
+      openOrder: 2,
+      open: FULL,
+      column: { left: 222, right: WIDTH },
+    });
+    register(left, right);
+    expect(left.transform).toBeNull();
+    expect(left.dim.color).toBeNull();
+    expect(right.drop).toBe(0);
+    expect(right.scrimPaint).toBe(1);
+
+    const wide = makeSheet({ openOrder: 3, open: FULL });
+    const narrow = makeSheet({
+      openOrder: 4,
+      open: FULL,
+      column: { left: 100, right: 300 },
+    });
+    register(wide, narrow);
+    expect(wide.dim.opacity).toBe(1);
+    expect(narrow.scrimPaint).toBe(0);
+  });
+
+  test('ignores sheets on a hidden screen', () => {
+    const hidden = makeSheet({ openOrder: 1, open: FULL });
+    const top = makeSheet({ openOrder: 2, open: FULL });
+    register(hidden, top);
+    expect(top.scrimPaint).toBe(0);
+    (hidden as { isHostShown: boolean }).isHostShown = false;
+    applyStacks();
+    expect(hidden.transform).toBeNull();
+    expect(top.drop).toBe(0);
+    expect(top.scrimPaint).toBe(1);
+  });
+
+  test('follows a sheet without a closed detent as it animates in', () => {
+    const beneath = makeSheet({ openOrder: 1, open: FULL });
+    const top = makeSheet({ openOrder: 2, open: FULL });
+    (top as { detents: StackSheet['detents'] }).detents = top.detents.slice(1);
+    (top as { targetIndex: number }).targetIndex = 0;
+    (top as { translateY: number }).translateY = HOST_HEIGHT;
+    register(beneath, top);
+    expect(beneath.dim.opacity).toBe(0);
+    expect(beneath.transform).toBeNull();
+    (top as { translateY: number }).translateY = HOST_HEIGHT - FULL / 2;
+    applyStacks();
+    expect(beneath.dim.opacity).toBeCloseTo(0.5, 6);
   });
 });

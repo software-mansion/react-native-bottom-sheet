@@ -461,4 +461,27 @@ class StackingTest {
       stackDimLayers(listOf(opening)),
     )
   }
+
+  @Test
+  fun `a sheet deeper than the last level dims at that level's place`() {
+    // A fourth sheet over three, with two levels: the deepest is past the last one already, so it
+    // doesn't crossfade the color over itself.
+    val levels = FAN3.take(2)
+    val full = push(800f, 800f, depth = 1, beneath = 2, levels = levels)
+    val opening = push(600f, 800f, depth = 2, beneath = 3, levels = levels)
+    assertEquals(listOf(1, 1), stackDimLayers(listOf(full, opening)).map { it.depth })
+    assertEquals(
+      StackDims(StackDim(FAN3[1].dimColor, 1f), null),
+      foldStackDims(stackDimLayers(listOf(opening, full))),
+    )
+  }
+
+  @Test
+  fun `a sheet in between that doesn't stack holds the push back`() {
+    val push =
+      stackPush(detents, interpolateAt(800f), 800f, 0f, 1, DEFAULT, open = 1f, reach = 0.5f)
+    assertEquals(0.5f, push.progress, 1e-4f)
+    assertEquals(PEEK / 2f, push.shift, 1e-4f)
+    assertEquals(0.5f, push.open, 1e-4f)
+  }
 }

@@ -10,6 +10,7 @@ import {
   areRawDetentsEqual,
   areResolvedDetentsEqual,
   areShadowsEqual,
+  cardSpan,
   contentRegionHeight,
   isInvalidContentDetentTarget,
   resolveDetentSpecs,
@@ -67,6 +68,7 @@ export class BottomSheetWebController {
   private appliedSurfaceOverflow = 0;
   translateY = 0;
   hostRect: DOMRect | null = null;
+  isHostShown = false;
   /** The move and scale that push the sheet back, after its translation. */
   private stackTransform = '';
   /** How much lower a stacked sheet's card stops; see `setStackDrop`. */
@@ -325,7 +327,13 @@ export class BottomSheetWebController {
     if (elements === null || this.config === null) return;
     const { host, container, content } = elements;
     const hostHeight = host.clientHeight;
-    if (hostHeight <= 0 || host.clientWidth <= 0) return;
+    const isHostShown = hostHeight > 0 && host.clientWidth > 0;
+    if (isHostShown !== this.isHostShown) {
+      this.isHostShown = isHostShown;
+      // Once the layout below has placed the sheet.
+      queueMicrotask(applyStacks);
+    }
+    if (!isHostShown) return;
 
     this.hostHeight = hostHeight;
     // The part of the top safe-area inset that overlaps the host: the default
@@ -497,6 +505,17 @@ export class BottomSheetWebController {
   }
 
   // MARK: Stacking
+
+  get columnSides() {
+    const hostLeft = this.hostRect?.left ?? 0;
+    const span = cardSpan(
+      this,
+      { insetLeft: 0, insetRight: 0 },
+      this.hostRect?.width ?? 0
+    );
+    const left = hostLeft + span.left;
+    return { left, right: left + span.width };
+  }
 
   cardSides(position: number) {
     return this.card.cardSides(position);

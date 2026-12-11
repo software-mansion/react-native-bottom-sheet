@@ -61,8 +61,8 @@ export interface ModalBottomSheetProps extends Omit<
   windowOverlay?: boolean;
   /**
    * Scrim color shown behind the modal sheet. In a provider that sets
-   * `stacked`, defaults to `'rgba(0, 0, 0, 0.2)'` instead, as native iOS sheets
-   * dim the background.
+   * `stacked`, the bottommost open sheet's dims the background for the whole
+   * stack.
    *
    * @default 'transparent'
    */

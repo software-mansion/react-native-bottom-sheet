@@ -46,12 +46,6 @@ const DEFAULT_STACK_LEVELS: ReadonlyArray<StackLevel> = [
   { peek: 0, dimColor: 'rgba(0, 0, 0, 0.16)' },
 ];
 
-/**
- * The scrim color of a stacked sheet that sets none: what native iOS sheets
- * dim the background by, once under the whole stack.
- */
-export const DEFAULT_STACK_SCRIM_COLOR = 'rgba(0, 0, 0, 0.2)';
-
 /** A level as the native hosts take it: every value set, the color processed. */
 export type NativeStackLevel = Readonly<{
   peek: number;

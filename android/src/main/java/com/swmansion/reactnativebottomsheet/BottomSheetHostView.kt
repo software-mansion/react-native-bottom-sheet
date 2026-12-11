@@ -342,6 +342,12 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
     return super.onApplyWindowInsets(insets)
   }
 
+  override fun onVisibilityAggregated(isVisible: Boolean) {
+    super.onVisibilityAggregated(isVisible)
+    // Sheets in a screen that is hidden don't stack with those on one that shows.
+    Stacking.updateAll()
+  }
+
   override fun onDetachedFromWindow() {
     removeCallbacks(ensureHostLayoutAfterAttach)
     hasPerformedHostLayoutSinceAttach = false

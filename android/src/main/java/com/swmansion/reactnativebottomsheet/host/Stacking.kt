@@ -84,6 +84,8 @@ internal data class StackPush(
   val open: Float,
   /** Whether the card slides further back to this push's level. */
   val slides: Boolean,
+  /** The place of [level] in the levels, which stays at the last one however deep the card is. */
+  val levelIndex: Int = depth.toInt(),
   /** The level after [level], while the card is on its way between the two. */
   val next: NextStackLevel? = null,
 ) {
@@ -104,7 +106,8 @@ internal data class NextStackLevel(val level: StackLevel, val fraction: Float, v
  * fan's edges peek out of; [interpolate] blends a per-detent value at its current position, like a
  * scrim opacity. The sheet's edge goes the peeks of the levels up to its own above the stacked
  * sheet's top, which is [lift] above its tallest detent. A closed sheet pushes nothing, and a
- * closing one fades its push out as it goes.
+ * closing one fades its push out as it goes. All of it counts only as far as the stacked sheet's
+ * [reach] goes, in 0-1, past the sheets in between that don't stack.
  */
 internal fun stackPush(
   coveringDetentPositions: List<Float>,
@@ -115,6 +118,7 @@ internal fun stackPush(
   levels: List<StackLevel>,
   open: Float,
   lift: Float = 0f,
+  reach: Float = 1f,
 ): StackPush {
   val last = levels.size - 1
   val placed = minOf(depth, last.toFloat())
@@ -129,12 +133,13 @@ internal fun stackPush(
   }
   val fullShift = minOf(top + edge - coveredPosition, edge)
   return StackPush(
-    progress = easedStackProgress(interpolate(covers.map { if (it) 1f else 0f })),
-    shift = interpolate(covers.map { if (it) fullShift else 0f }),
+    progress = reach * easedStackProgress(interpolate(covers.map { if (it) 1f else 0f })),
+    shift = reach * interpolate(covers.map { if (it) fullShift else 0f }),
     fullShift = if (covers.any { it }) fullShift else 0f,
     level = levels[index],
     depth = depth,
-    open = open,
+    levelIndex = index,
+    open = reach * open,
     slides = slidesToLevel(levels, index),
     next =
       if (toNext > 0f) {
@@ -186,11 +191,10 @@ internal data class StackDimLayer(val depth: Int, val color: Int, val open: Floa
  */
 internal fun stackDimLayers(pushes: List<StackPush>): List<StackDimLayer> = pushes.flatMap { push ->
   fun weight(slides: Boolean) = if (slides) push.progress.coerceIn(0f, 1f) else push.open
-  val depth = push.depth.toInt()
   listOfNotNull(
-    StackDimLayer(depth, push.level.dimColor, weight(push.slides)),
+    StackDimLayer(push.levelIndex, push.level.dimColor, weight(push.slides)),
     push.next?.let {
-      StackDimLayer(depth + 1, it.level.dimColor, it.fraction * weight(it.slides))
+      StackDimLayer(push.levelIndex + 1, it.level.dimColor, it.fraction * weight(it.slides))
     },
   )
 }
@@ -332,6 +336,7 @@ internal class Stacking(
     get() =
       state.modal &&
         state.hostView.isAttachedToWindow &&
+        state.hostView.isShown &&
         state.hasLaidOut &&
         state.detentSpecs.isNotEmpty()
 
@@ -370,56 +375,101 @@ internal class Stacking(
         state.detentSpecs.map { if (it.position > 0f) 1f else 0f },
       )
 
-  // Only sheets that fill the same area stack; their positions then compare directly.
-  private fun fillsSameAreaAs(other: Stacking): Boolean {
+  // Whether the columns of two sheets share any width of the screen.
+  private fun overlapsColumnOf(other: Stacking): Boolean {
+    val (left, right) = columnSides()
+    val (otherLeft, otherRight) = other.columnSides()
+    return minOf(right, otherRight) - maxOf(left, otherLeft) > 0.5f
+  }
+
+  // The sides of the sheet's column (see `maxWidth`) on screen.
+  private fun columnSides(): Pair<Float, Float> {
+    state.hostView.getLocationOnScreen(location)
+    val column = state.placeCard(DetentInsets(), state.width.toFloat())
+    val left = location[0] + column.left
+    return left to left + column.width
+  }
+
+  // Only sheets whose hosts fill the same area stack, so their positions compare directly, and only
+  // where one can cover the other: not side by side.
+  private fun sharesAreaWith(other: Stacking): Boolean {
     state.hostView.getLocationOnScreen(location)
     other.state.hostView.getLocationOnScreen(other.location)
     return location[0] == other.location[0] &&
       location[1] == other.location[1] &&
       state.width == other.state.width &&
-      state.height == other.state.height
+      state.height == other.state.height &&
+      overlapsColumnOf(other)
+  }
+
+  /**
+   * How far this stacked sheet reaches [beneath] past the sheets between them that don't stack.
+   * Such a sheet bounds the stack while it is open, and lets go of it as far as it is closed. Null
+   * once one of them is fully open.
+   */
+  private fun reachPast(participants: List<Stacking>, beneath: Stacking): Reach? {
+    var reach = Reach(1f, rests = true)
+    for (other in participants) {
+      val isBetween = !other.stacked && other.rank < rank && other.rank > beneath.rank
+      if (!isBetween || !other.overlapsColumnOf(beneath)) continue
+      val open = other.openProgress
+      val restsOpen = other.restingPosition > 0f
+      if (restsOpen && open >= 1f) return null
+      reach = Reach(minOf(reach.amount, 1f - open), reach.rests && !restsOpen)
+    }
+    return reach
   }
 
   /**
    * The sheets this stacked sheet pushes back, nearest first: the stacked ones beneath it that rest
    * open, or that are still closing. A sheet whose provider doesn't stack is left alone.
    */
-  private fun sheetsBeneath(participants: List<Stacking>): List<Stacking> =
+  private fun sheetsBeneath(participants: List<Stacking>): List<Beneath> =
     participants
       .filter {
         it !== this &&
           it.stacked &&
           it.rank < rank &&
-          fillsSameAreaAs(it) &&
+          sharesAreaWith(it) &&
           (it.restingPosition > 0f || it.openProgress > 0f)
       }
       .sortedByDescending { it.rank }
+      .mapNotNull { sheet ->
+        reachPast(participants, sheet)?.let {
+          Beneath(sheet, it.amount, it.rests && sheet.restingPosition > 0f)
+        }
+      }
 
-  /** How far this stacked sheet pushes back [sheet], one of those [beneath] it. */
-  private fun pushOn(sheet: Stacking, beneath: List<Stacking>, coveredPosition: Float): StackPush =
+  /** How far this stacked sheet pushes back the one at [place] of those [beneath] it. */
+  private fun pushOn(place: Int, beneath: List<Beneath>, coveredPosition: Float): StackPush =
     stackPush(
       coveringDetentPositions = state.detentSpecs.map { it.position },
       interpolate = { state.interpolateAtPosition(state.currentSheetHeight(), it) },
       coveredPosition = coveredPosition,
-      depth = countOpen(beneath.subList(0, beneath.indexOf(sheet))),
+      depth = countOpen(beneath.subList(0, place)),
       beneath = beneath.size,
       levels = pixelLevels,
       open = openProgress,
       lift = tallestLift(countOpen(beneath)),
+      reach = beneath[place].reach,
     )
 
   /**
    * Pushes the sheet back as the stacked sheets above it do together (see [foldStackPushes]), and
    * dims it by its depth under the topmost open one, crossfading as each opens (see
-   * [foldStackDims]). Returns the stacked sheets above it.
+   * [foldStackDims]). Returns the stacked sheets above it, with how far each reaches it.
    */
   private fun follow(
     participants: List<Stacking>,
-    beneathOf: Map<Stacking, List<Stacking>>,
-  ): List<Stacking> {
+    beneathOf: Map<Stacking, List<Beneath>>,
+  ): List<Pair<Stacking, Float>> {
     val above =
       if (isParticipant && stacked) {
-        participants.filter { it !== this && it.stacked && it.rank > rank && fillsSameAreaAs(it) }
+        participants
+          .filter { it !== this && it.stacked && it.rank > rank && sharesAreaWith(it) }
+          .mapNotNull { other ->
+            other.reachPast(participants, this)?.let { other to it.amount }
+          }
       } else {
         emptyList()
       }
@@ -427,9 +477,10 @@ internal class Stacking(
     val resting = openRestingPosition
     val isTallest = resting == (state.detentSpecs.maxOfOrNull { it.position } ?: 0f)
     val lift = if (isTallest) tallestLift(countOpen(beneathOf[this].orEmpty())) else 0f
-    val pushes = above.mapNotNull { other ->
-      val beneath = beneathOf[other]?.takeIf { this in it } ?: return@mapNotNull null
-      other.pushOn(this, beneath, resting + lift)
+    val pushes = above.mapNotNull { (other) ->
+      val beneath = beneathOf[other].orEmpty()
+      val place = beneath.indexOfFirst { it.sheet === this }
+      if (place < 0) null else other.pushOn(place, beneath, resting + lift)
     }
     val push = foldStackPushes(pushes)
     if (push == null) {
@@ -446,25 +497,27 @@ internal class Stacking(
     val (left, right) = card.cardSidesAt(resting)
     val scale = stackScale(push.inset, right - left)
     val container = state.sheetContainer
-    if (scale >= 1f) {
-      // Nothing to scale about, so the card moves on its own.
-      if (container.scaleX != 1f) {
-        container.scaleX = 1f
-        container.scaleY = 1f
-      }
-      card.setStackShift(push.shift)
-      return above
-    }
-    // The container's top is the card's. Scaling about a point above it also moves the top up (or
-    // below it, down), by the pivot's distance times how much the scale takes off, so one transform
-    // carries both and the translation stays the sheet's position alone.
-    card.setStackShift(0f)
+    // The container scales about its top, which is the card's. Its translation stays the sheet's
+    // position, so the card moves up inside it, where the scale shortens the move.
     container.pivotX = (left + right) / 2f
-    container.pivotY = -push.shift / (1f - scale)
+    container.pivotY = 0f
     container.scaleX = scale
     container.scaleY = scale
+    card.setStackShift(push.shift / scale)
     return above
   }
+
+  /**
+   * How far a stacked sheet reaches past those that don't stack, from fully (1) to not at all (0).
+   * [rests] is whether none of them rests open.
+   */
+  private data class Reach(val amount: Float, val rests: Boolean)
+
+  /**
+   * A sheet beneath a stacked one, which reaches it by [reach] (see [reachPast]). [rests] is
+   * whether it rests open within that reach.
+   */
+  private class Beneath(val sheet: Stacking, val reach: Float, val rests: Boolean)
 
   companion object {
     // Every attached sheet. Few enough that each update walks them all.
@@ -474,8 +527,8 @@ internal class Stacking(
      * How many sheets these count as in a stack. One that opens or closes counts only as far as it
      * is open, so the sheets around it ease to their new levels.
      */
-    private fun countOpen(stack: List<Stacking>): Float =
-      stack.fold(0f) { total, sheet -> total + sheet.openProgress }
+    private fun countOpen(stack: List<Beneath>): Float =
+      stack.fold(0f) { total, it -> total + it.sheet.openProgress * it.reach }
 
     /** Brings the stack up to date after a sheet moved. Free while no sheet is stacked. */
     fun updateAll() {
@@ -492,7 +545,7 @@ internal class Stacking(
       sheets.removeAll { it.get() == null }
       val all = sheets.mapNotNull { it.get() }
       val participants = all.filter { it.isParticipant }
-      val beneathOf = HashMap<Stacking, List<Stacking>>()
+      val beneathOf = HashMap<Stacking, List<Beneath>>()
       for (sheet in participants) {
         if (sheet.restingPosition > 0f) sheet.lastOpenIndex = sheet.state.targetIndex
         if (sheet.stacked) beneathOf[sheet] = sheet.sheetsBeneath(participants)
@@ -503,7 +556,7 @@ internal class Stacking(
         when {
           !sheet.stacked -> sheet.setDrop(0f)
           beneath != null -> {
-            val resting = beneath.count { it.restingPosition > 0f }
+            val resting = beneath.count { it.rests }
             sheet.setDrop(stackDrop(sheet.pixelLevels, resting.toFloat()))
           }
         }
@@ -512,8 +565,8 @@ internal class Stacking(
       val openBeneath = HashMap<Stacking, Float>()
       for (sheet in all) {
         val open = sheet.openProgress
-        for (above in sheet.follow(participants, beneathOf)) {
-          openBeneath[above] = maxOf(openBeneath[above] ?: 0f, open)
+        for ((above, reach) in sheet.follow(participants, beneathOf)) {
+          openBeneath[above] = maxOf(openBeneath[above] ?: 0f, open * reach)
         }
       }
       for (sheet in all) sheet.scrim.paintOpacity = 1f - (openBeneath[sheet] ?: 0f)

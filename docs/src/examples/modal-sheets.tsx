@@ -390,6 +390,7 @@ export const StackedExample = interactiveExample(
                   detents={[...STACK_DETENTS]}
                   index={indices[sheet]!}
                   onIndexChange={(index) => setIndex(sheet, index)}
+                  scrimColor="rgba(0, 0, 0, 0.2)"
                   surfaceColor={tinted ? tint : undefined}
                 >
                   <View style={{ flex: 1 }}>

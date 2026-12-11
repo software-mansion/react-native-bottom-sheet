@@ -41,6 +41,34 @@ struct StackDim {
   let opacity: CGFloat
 }
 
+/// A sheet a stacked one reaches, beneath it, or that reaches it, above it.
+struct StackLink: Equatable {
+  let sheet: BottomSheetHostingView
+  /// The open sheets between the two that don't stack. Such a sheet bounds the stack
+  /// while it is open, and lets go of it as far as it is closed.
+  let barriers: [BottomSheetHostingView]
+
+  /// Whether it rests open, within the stacked sheet's reach.
+  var rests: Bool {
+    sheet.restingPosition > 0 && barriers.allSatisfy { $0.restingPosition <= 0 }
+  }
+
+  /// The sheets whose positions decide how much it counts.
+  var sheets: [BottomSheetHostingView] {
+    [sheet] + barriers
+  }
+
+  /// How far the stacked sheet reaches the one beneath, from fully (1) to not at all.
+  func reach(_ openProgress: (BottomSheetHostingView) -> CGFloat) -> CGFloat {
+    1 - (barriers.map(openProgress).max() ?? 0)
+  }
+
+  /// How much it counts as a sheet in the stack: as far as it is open.
+  func counted(_ openProgress: (BottomSheetHostingView) -> CGFloat) -> CGFloat {
+    openProgress(sheet) * reach(openProgress)
+  }
+}
+
 /// Where a stack places a sheet's top: at `position`, or off it as far as the
 /// stack's drop is still easing.
 ///
@@ -52,11 +80,11 @@ struct StackTop: Equatable {
   let drop: CGFloat?
   let levels: [StackLevel]
   /// The sheets beneath it, nearest first.
-  let beneath: [BottomSheetHostingView]
+  let beneath: [StackLink]
 
   func value(_ openProgress: (BottomSheetHostingView) -> CGFloat) -> CGFloat {
     guard let drop else { return position }
-    return position + drop - dropBelow(levels, beneath.reduce(0) { $0 + openProgress($1) })
+    return position + drop - dropBelow(levels, beneath.reduce(0) { $0 + $1.counted(openProgress) })
   }
 }
 
@@ -75,7 +103,7 @@ struct StackPush: Equatable {
 
   /// The sheets whose positions decide the push.
   var sheets: [BottomSheetHostingView] {
-    [candidate] + top.beneath + resting.beneath
+    [candidate] + (top.beneath + resting.beneath).flatMap(\.sheets)
   }
 }
 
@@ -105,7 +133,7 @@ private struct StackPushState {
     let last = levels.count - 1
     // A sheet that opens or closes counts only as far as it is open, so the
     // sheets around it ease to their new levels.
-    depth = push.top.beneath.prefix(push.place).reduce(0) { $0 + openProgress($1) }
+    depth = push.top.beneath.prefix(push.place).reduce(0) { $0 + $1.counted(openProgress) }
     let placed = min(depth, CGFloat(last))
     let index = Int(placed)
     let toNext = placed - CGFloat(index)
@@ -122,11 +150,12 @@ private struct StackPushState {
     }
     let fullShift = min(top + edge - resting, edge)
     let candidatePosition = position(candidate)
-    let progress = easedStackProgress(
+    let reach = push.top.beneath[push.place].reach(openProgress)
+    let progress = reach * easedStackProgress(
       candidate.interpolate(forPosition: candidatePosition, values: covers.map { $0 ? 1 : 0 })
     )
     self.progress = progress
-    shift = candidate.interpolate(
+    shift = reach * candidate.interpolate(
       forPosition: candidatePosition, values: covers.map { $0 ? fullShift : 0 }
     )
     self.fullShift = covers.contains(true) ? fullShift : 0
@@ -136,7 +165,7 @@ private struct StackPushState {
     // so a card darkens while it slides further back. One that stays right
     // behind the card in front, as with the default levels, darkens as the
     // sheet opens.
-    let open = openProgress(candidate)
+    let open = reach * openProgress(candidate)
     let dim = { (index: Int) in slidesToLevel(levels, index) ? min(max(progress, 0), 1) : open }
     var dims = [StackDim(depth: index, color: level.dimColor, opacity: dim(index))]
     if toNext > 0 {
@@ -231,7 +260,7 @@ extension BottomSheetHostingView {
   static func applyStacks() {
     let sheets = stackSheets.allObjects
     let participants = sheets.filter(\.isStackParticipant)
-    var beneathOf: [ObjectIdentifier: [BottomSheetHostingView]] = [:]
+    var beneathOf: [ObjectIdentifier: [StackLink]] = [:]
     for sheet in participants where sheet.restingPosition > 0 {
       sheet.lastOpenIndex = sheet.targetIndex
     }
@@ -242,7 +271,7 @@ extension BottomSheetHostingView {
       if !sheet.stacked {
         sheet.setStackDrop(0)
       } else if let beneath = beneathOf[ObjectIdentifier(sheet)] {
-        let resting = beneath.filter { $0.restingPosition > 0 }
+        let resting = beneath.filter(\.rests)
         sheet.setStackDrop(dropBelow(sheet.resolvedStackLevels, CGFloat(resting.count)))
       }
       // A stacked sheet not laid out yet keeps its first guess, so one that
@@ -255,8 +284,10 @@ extension BottomSheetHostingView {
         sheet.isStackParticipant && sheet.stacked ? sheet.stackedSheets(among: participants) : []
       let resting = sheet.stackResting(over: beneath(sheet))
       sheet.followStack(sheet.stackAbove.compactMap { above in
-        let place = beneath(above).firstIndex { $0 === sheet }
-        return place.map { above.stackPush(at: $0, over: beneath(above), resting: resting) }
+        let place = beneath(above.sheet).firstIndex { $0.sheet === sheet }
+        return place.map {
+          above.sheet.stackPush(at: $0, over: beneath(above.sheet), resting: resting)
+        }
       })
     }
     applyStackDimming(to: sheets)
@@ -305,7 +336,9 @@ extension BottomSheetHostingView {
     for sheet in sheets {
       let open = sheet.openProgress
       for above in sheet.stackAbove {
-        openBeneath[ObjectIdentifier(above)] = max(openBeneath[ObjectIdentifier(above)] ?? 0, open)
+        let id = ObjectIdentifier(above.sheet)
+        let dimmed = open * above.reach(\.openProgress)
+        openBeneath[id] = max(openBeneath[id] ?? 0, dimmed)
       }
       let dims = sheet.stackPushes.flatMap { push in
         StackPushState(push) { $0.currentSheetHeight }.dims
@@ -330,7 +363,7 @@ extension BottomSheetHostingView {
 
   /// Where the card's top rests once the sheet settles. The push reads this
   /// rather than the moving position, so two sheets never chase each other.
-  private var restingPosition: CGFloat {
+  fileprivate var restingPosition: CGFloat {
     detent(at: targetIndex).position
   }
 
@@ -352,7 +385,7 @@ extension BottomSheetHostingView {
 
   /// How open the sheet is, from closed (0) to any open detent (1), and in
   /// between as it moves: how far it dims what it covers.
-  private var openProgress: CGFloat {
+  fileprivate var openProgress: CGFloat {
     openProgress(atPosition: currentSheetHeight)
   }
 
@@ -366,10 +399,35 @@ extension BottomSheetHostingView {
     sheetContainerHeight - sheetContainer.transform.ty
   }
 
+  /// Whether a view the sheet is in, such as an inactive tab's screen, is
+  /// hidden.
+  private var isHostHidden: Bool {
+    sequence(first: self as UIView, next: \.superview).contains(where: \.isHidden)
+  }
+
+  /// Whether `other` is above this sheet in the same window and shows or hides
+  /// with it, and their columns (see `cardMaxWidth`) share any width.
+  private func isCovered(by other: BottomSheetHostingView) -> Bool {
+    guard other !== self, other.window === window, other.stackRank > stackRank,
+          other.isHostHidden == isHostHidden
+    else { return false }
+    let column = columnInWindow
+    let otherColumn = other.columnInWindow
+    return min(column.maxX, otherColumn.maxX) - max(column.minX, otherColumn.minX) > 0.5
+  }
+
+  /// The sides of the sheet's column in its window.
+  private var columnInWindow: (minX: CGFloat, maxX: CGFloat) {
+    let column = placeCard(insets: DetentInsets(), hostWidth: bounds.width)
+    let minX = convert(bounds, to: nil).minX + column.minX
+    return (minX, minX + column.width)
+  }
+
   /// Whether `other` is above this sheet in the same window and fills the same
-  /// area. Only such sheets stack; positions compare directly.
+  /// area, but for sheets side by side. Only such sheets stack; positions
+  /// compare directly.
   private func isBelow(_ other: BottomSheetHostingView) -> Bool {
-    guard other !== self, other.window === window, other.stackRank > stackRank else { return false }
+    guard isCovered(by: other) else { return false }
     let frame = convert(bounds, to: nil)
     let otherFrame = other.convert(other.bounds, to: nil)
     return abs(otherFrame.minX - frame.minX) < 0.5 && abs(otherFrame.maxX - frame.maxX) < 0.5
@@ -378,16 +436,36 @@ extension BottomSheetHostingView {
 
   /// The sheets that may push this one back and dim it: every `stacked` one
   /// above it. Also those whose scrims leave the background to this one.
-  private func stackedSheets(among sheets: [BottomSheetHostingView]) -> [BottomSheetHostingView] {
-    sheets.filter { $0.stacked && isBelow($0) }
+  /// Each comes with the barriers between the two.
+  private func stackedSheets(among sheets: [BottomSheetHostingView]) -> [StackLink] {
+    sheets
+      .filter { $0.stacked && isBelow($0) }
+      .compactMap { above in
+        barriers(beneath: above, among: sheets).map { StackLink(sheet: above, barriers: $0) }
+      }
+  }
+
+  /// The sheets between this one and the stacked `above` that don't stack and
+  /// are open at all. Nil once one of them is fully open, which bounds the stack.
+  private func barriers(
+    beneath above: BottomSheetHostingView, among sheets: [BottomSheetHostingView]
+  ) -> [BottomSheetHostingView]? {
+    let barriers = sheets.filter {
+      !$0.stacked && isCovered(by: $0) && above.stackRank > $0.stackRank
+        && ($0.restingPosition > 0 || $0.openProgress > 0)
+    }
+    return barriers.contains { $0.restingPosition > 0 && $0.openProgress >= 1 } ? nil : barriers
   }
 
   /// The sheets this stacked sheet pushes back, nearest first: the stacked
   /// ones beneath it that rest open, or that are still closing.
-  private func sheetsBeneath(among sheets: [BottomSheetHostingView]) -> [BottomSheetHostingView] {
+  private func sheetsBeneath(among sheets: [BottomSheetHostingView]) -> [StackLink] {
     sheets
       .filter { $0.stacked && $0.isBelow(self) && ($0.restingPosition > 0 || $0.openProgress > 0) }
       .sorted { $0.stackRank > $1.stackRank }
+      .compactMap { sheet in
+        sheet.barriers(beneath: self, among: sheets).map { StackLink(sheet: sheet, barriers: $0) }
+      }
   }
 
   private func setStackDrop(_ drop: CGFloat) {
@@ -444,7 +522,7 @@ extension BottomSheetHostingView {
   }
 
   /// Where this card's top rests, with those sheets beneath it.
-  private func stackResting(over beneath: [BottomSheetHostingView]) -> StackTop {
+  private func stackResting(over beneath: [StackLink]) -> StackTop {
     let position = openRestingPosition
     return StackTop(
       position: position,
@@ -457,7 +535,7 @@ extension BottomSheetHostingView {
   /// How this sheet pushes back the one at a place among those `beneath` it,
   /// whose top rests at `resting`.
   private func stackPush(
-    at place: Int, over beneath: [BottomSheetHostingView], resting: StackTop
+    at place: Int, over beneath: [StackLink], resting: StackTop
   ) -> StackPush {
     StackPush(
       candidate: self,

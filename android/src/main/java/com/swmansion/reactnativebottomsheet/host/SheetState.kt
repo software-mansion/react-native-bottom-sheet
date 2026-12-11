@@ -173,7 +173,8 @@ internal class SheetState(val hostView: ViewGroup, val sheetContainer: BottomShe
     }
 
   // Interpolates a per-detent value (one per detent, by index) by the sheet
-  // position, using each detent's resolved position as the breakpoint.
+  // position, using each detent's resolved position as the breakpoint. Below an open first detent
+  // the value fades to 0, so a sheet without a closed detent takes it on as it animates in.
   fun interpolateAtPosition(position: Float, values: List<Float>): Float {
     if (detentSpecs.isEmpty()) return 0f
     val pairs =
@@ -181,7 +182,10 @@ internal class SheetState(val hostView: ViewGroup, val sheetContainer: BottomShe
 
     val first = pairs.first()
     val last = pairs.last()
-    if (position <= first.first) return first.second
+    if (position <= first.first) {
+      return if (first.first > 0f) first.second * (position / first.first).coerceIn(0f, 1f)
+      else first.second
+    }
     if (position >= last.first) return last.second
 
     for (i in 1 until pairs.size) {

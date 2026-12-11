@@ -30,6 +30,10 @@ export type StackSheet = {
   readonly translateY: number;
   /** The host's place on the page, as of its last layout. */
   readonly hostRect: DOMRect | null;
+  /** Whether the host shows, rather than sitting in a `display: none` screen. */
+  readonly isHostShown: boolean;
+  /** The sides of the sheet's column (see `maxWidth`) on the page. */
+  readonly columnSides: { left: number; right: number };
   /**
    * How much lower the stack's drop makes the tallest detent rest, or null when
    * it doesn't reach the height the drop caps.
@@ -152,7 +156,8 @@ const isParticipant = (sheet: StackSheet) =>
   sheet.config.modal &&
   sheet.hasLaidOut &&
   sheet.detents.length > 0 &&
-  sheet.hostRect !== null;
+  sheet.hostRect !== null &&
+  sheet.isHostShown;
 
 const isStacked = (sheet: StackSheet) => sheet.config?.stacked === true;
 
@@ -198,16 +203,67 @@ const openRestingPosition = (sheet: StackSheet) => {
   return sheet.detents[index]?.position ?? 0;
 };
 
-/** Only sheets that fill the same area stack; positions compare directly. */
-const fillSameArea = (sheet: StackSheet, other: StackSheet) => {
+/** Whether the columns of two sheets share any width. */
+const columnsOverlap = (sheet: StackSheet, other: StackSheet) => {
+  const a = sheet.columnSides;
+  const b = other.columnSides;
+  return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5;
+};
+
+/**
+ * Only sheets whose hosts fill the same area stack, so their positions compare
+ * directly, and only where one can cover the other: not side by side.
+ */
+const sharesArea = (sheet: StackSheet, other: StackSheet) => {
   const a = sheet.hostRect!;
   const b = other.hostRect!;
   return (
     Math.abs(a.left - b.left) < 0.5 &&
     Math.abs(a.top - b.top) < 0.5 &&
     Math.abs(a.width - b.width) < 0.5 &&
-    Math.abs(a.height - b.height) < 0.5
+    Math.abs(a.height - b.height) < 0.5 &&
+    columnsOverlap(sheet, other)
   );
+};
+
+/**
+ * How far a stacked sheet reaches one beneath it past the sheets between them
+ * that don't stack, from fully (1) to not at all (0). Such a sheet bounds the
+ * stack while it is open, and lets go of it as far as it is closed. `rests` is
+ * whether none of them rests open. Null once one of them is fully open.
+ */
+const reachPast = (
+  above: StackSheet,
+  beneath: StackSheet,
+  participants: StackSheet[]
+): { reach: number; rests: boolean } | null => {
+  let reach = 1;
+  let rests = true;
+  for (const other of participants) {
+    if (
+      isStacked(other) ||
+      !isAbove(above, other) ||
+      !isAbove(other, beneath) ||
+      !columnsOverlap(other, beneath)
+    ) {
+      continue;
+    }
+    const open = openProgress(other);
+    const restsOpen = restingPosition(other) > 0;
+    if (restsOpen && open >= 1) return null;
+    if (restsOpen) rests = false;
+    reach = Math.min(reach, 1 - open);
+  }
+  return { reach, rests };
+};
+
+/** A sheet beneath a stacked one. */
+type Beneath = {
+  sheet: StackSheet;
+  /** How far the stacked sheet reaches it (see `reachPast`). */
+  reach: number;
+  /** Whether it rests open, within the stacked sheet's reach. */
+  rests: boolean;
 };
 
 /**
@@ -215,24 +271,36 @@ const fillSameArea = (sheet: StackSheet, other: StackSheet) => {
  * beneath it in the same area that rest open, or that are still closing. A
  * sheet whose provider doesn't stack is left alone.
  */
-const sheetsBeneath = (above: StackSheet, participants: StackSheet[]) =>
+const sheetsBeneath = (
+  above: StackSheet,
+  participants: StackSheet[]
+): Beneath[] =>
   participants
     .filter(
       (other) =>
         other !== above &&
         isStacked(other) &&
         isAbove(above, other) &&
-        fillSameArea(above, other) &&
+        sharesArea(above, other) &&
         (restingPosition(other) > 0 || openProgress(other) > 0)
     )
-    .sort((a, b) => (isAbove(a, b) ? -1 : 1));
+    .sort((a, b) => (isAbove(a, b) ? -1 : 1))
+    .flatMap((sheet) => {
+      const past = reachPast(above, sheet, participants);
+      if (past === null) return [];
+      const rests = past.rests && restingPosition(sheet) > 0;
+      return [{ sheet, reach: past.reach, rests }];
+    });
 
 /**
  * How many sheets these count as in a stack. One that opens or closes counts
  * only as far as it is open, so the sheets around it ease to their new levels.
  */
-const countOpen = (stack: ReadonlyArray<StackSheet>) =>
-  stack.reduce((total, sheet) => total + openProgress(sheet), 0);
+const countOpen = (stack: ReadonlyArray<Beneath>) =>
+  stack.reduce(
+    (total, { sheet, reach }) => total + openProgress(sheet) * reach,
+    0
+  );
 
 /**
  * The peeks of the first `count` levels together, the last one repeating. A
@@ -346,13 +414,15 @@ export const foldStackPushes = (
  * the push is interpolated between detents by its position, like a scrim
  * opacity. The sheet's edge goes `peek`s of the levels up to its own above the
  * stacked sheet's top. A closed sheet pushes nothing, and a closing one fades
- * its push out as it goes.
+ * its push out as it goes. All of it counts only as far as the stacked sheet
+ * reaches the one beneath (see `reachPast`).
  */
 const stackPush = (
   above: StackSheet,
   depth: number,
-  beneath: ReadonlyArray<StackSheet>,
-  resting: number
+  beneath: ReadonlyArray<Beneath>,
+  resting: number,
+  reach: number
 ): Push => {
   const levels = levelsOf(above);
   const last = levels.length - 1;
@@ -373,14 +443,16 @@ const stackPush = (
   );
   const fullShift = Math.min(top + edge - resting, edge);
   const position = above.hostHeight - above.translateY;
-  const progress = easedStackProgress(
-    interpolate(
-      position,
-      above.detents,
-      covers.map((cover) => (cover ? 1 : 0))
-    )
-  );
-  const open = openProgress(above);
+  const progress =
+    reach *
+    easedStackProgress(
+      interpolate(
+        position,
+        above.detents,
+        covers.map((cover) => (cover ? 1 : 0))
+      )
+    );
+  const open = reach * openProgress(above);
   // The nearest sheet above dims by how open it is, as native sheets do; each
   // deeper level darkens the card as far as its sheet pushes it back, so a
   // card darkens while it slides further back. One that stays right behind the
@@ -400,11 +472,13 @@ const stackPush = (
     progress,
     widthInset:
       level.widthInset + (next.widthInset - level.widthInset) * toNext,
-    shift: interpolate(
-      position,
-      above.detents,
-      covers.map((cover) => (cover ? fullShift : 0))
-    ),
+    shift:
+      reach *
+      interpolate(
+        position,
+        above.detents,
+        covers.map((cover) => (cover ? fullShift : 0))
+      ),
     fullShift: covers.some(Boolean) ? fullShift : 0,
     dims,
   };
@@ -412,22 +486,28 @@ const stackPush = (
 
 /**
  * Pushes the sheet back by the blended pushes of the `stacked` sheets above
- * it, and dims it with their levels. Returns the stacked sheets above it.
+ * it, and dims it with their levels. Returns the stacked sheets above it, with
+ * how far each reaches it.
  */
 const follow = (
   sheet: StackSheet,
   participants: StackSheet[],
-  beneathOf: Map<StackSheet, StackSheet[]>
+  beneathOf: Map<StackSheet, Beneath[]>
 ) => {
   const above =
     isParticipant(sheet) && isStacked(sheet)
-      ? participants.filter(
-          (other) =>
-            other !== sheet &&
-            isStacked(other) &&
-            isAbove(other, sheet) &&
-            fillSameArea(other, sheet)
-        )
+      ? participants.flatMap((other) => {
+          if (
+            other === sheet ||
+            !isStacked(other) ||
+            !isAbove(other, sheet) ||
+            !sharesArea(other, sheet)
+          ) {
+            return [];
+          }
+          const past = reachPast(other, sheet, participants);
+          return past === null ? [] : [{ sheet: other, reach: past.reach }];
+        })
       : [];
   // The push reads where the sheet rests, and a closing one where it did.
   const rest = openRestingPosition(sheet);
@@ -436,13 +516,12 @@ const follow = (
     rest +
     (isTallest ? tallestLift(sheet, countOpen(beneathOf.get(sheet) ?? [])) : 0);
   const pushes: Push[] = [];
-  for (const other of above) {
+  for (const { sheet: other, reach } of above) {
     const beneath = beneathOf.get(other) ?? [];
-    const place = beneath.indexOf(sheet);
+    const place = beneath.findIndex((entry) => entry.sheet === sheet);
     if (place === -1) continue;
-    pushes.push(
-      stackPush(other, countOpen(beneath.slice(0, place)), beneath, resting)
-    );
+    const depth = countOpen(beneath.slice(0, place));
+    pushes.push(stackPush(other, depth, beneath, resting, reach));
   }
   const folded = foldStackPushes(pushes);
   if (folded === null) {
@@ -488,7 +567,7 @@ export const updateStacks = () => {
  */
 export const applyStacks = () => {
   const participants = sheets.filter(isParticipant);
-  const beneathOf = new Map<StackSheet, StackSheet[]>();
+  const beneathOf = new Map<StackSheet, Beneath[]>();
   for (const sheet of participants) {
     if (restingPosition(sheet) > 0) {
       lastOpenIndexes.set(sheet, sheet.targetIndex);
@@ -501,9 +580,7 @@ export const applyStacks = () => {
     if (!isStacked(sheet)) {
       sheet.setStackDrop(0);
     } else if (beneathOf.has(sheet)) {
-      const resting = beneathOf
-        .get(sheet)!
-        .filter((other) => restingPosition(other) > 0);
+      const resting = beneathOf.get(sheet)!.filter(({ rests }) => rests);
       sheet.setStackDrop(stackDrop(sheet, resting.length));
     }
     // A stacked sheet not laid out yet keeps its first guess, so one that
@@ -514,8 +591,10 @@ export const applyStacks = () => {
   const openBeneath = new Map<StackSheet, number>();
   for (const sheet of sheets) {
     const open = openProgress(sheet);
-    for (const above of follow(sheet, participants, beneathOf)) {
-      openBeneath.set(above, Math.max(openBeneath.get(above) ?? 0, open));
+    const followed = follow(sheet, participants, beneathOf);
+    for (const { sheet: above, reach } of followed) {
+      const dimmed = open * reach;
+      openBeneath.set(above, Math.max(openBeneath.get(above) ?? 0, dimmed));
     }
   }
   for (const sheet of sheets) {

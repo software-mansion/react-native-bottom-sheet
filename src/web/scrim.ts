@@ -109,7 +109,9 @@ export const detentIndex = (position: number, detents: ResolvedDetent[]) =>
 
 /**
  * Interpolates a per-detent value (one per detent, by index) by the sheet
- * position, using each detent's resolved position as the breakpoint.
+ * position, using each detent's resolved position as the breakpoint. Below an
+ * open first detent the value fades to 0, so a sheet without a closed detent
+ * takes it on as it animates in.
  */
 export const interpolate = (
   position: number,
@@ -125,7 +127,11 @@ export const interpolate = (
   const first = pairs[0];
   const last = pairs[pairs.length - 1];
   if (first === undefined || last === undefined) return 0;
-  if (position <= first.position) return first.value;
+  if (position <= first.position) {
+    return first.position > 0
+      ? first.value * clamp(position / first.position, 0, 1)
+      : first.value;
+  }
   if (position >= last.position) return last.value;
   for (let i = 1; i < pairs.length; i++) {
     const upper = pairs[i]!;
