@@ -131,8 +131,9 @@ export interface BottomSheetProps {
    * caps them to the available geometry.
    *
    * Each detent is a bare value or an object with its options:
-   * `programmatic`, `insets`, and, on `ModalBottomSheet`, `scrimOpacity`. A
-   * detent without an option takes its default.
+   * `programmatic`, `insets`, `surfaceStyle`,
+   * and, on `ModalBottomSheet`, `scrimOpacity`. A detent without an option
+   * takes its default.
    *
    * A detent’s value is the height of the card, and percentages resolve against
    * the available space: the host’s height minus `topInset` and that detent’s
@@ -361,6 +362,10 @@ export const BottomSheet = (props: BottomSheetProps) => {
   validateSettleDuration(settleDuration);
   const isRTL = isLayoutRTL();
   const resolvedMaxWidth = resolveMaxWidth(maxWidth);
+  const { cornerRadii, cornerCurve, shadows, elevation, shadowColor } = useMemo(
+    () => resolveSurfaceStyle(surfaceStyle, isRTL),
+    [surfaceStyle, isRTL]
+  );
   const normalizedDetents = normalizeDetents(
     detents,
     topInset,
@@ -369,7 +374,8 @@ export const BottomSheet = (props: BottomSheetProps) => {
       placementBias: resolvePlacement(placement, isRTL),
     },
     modal,
-    isRTL
+    isRTL,
+    cornerRadii
   );
 
   const selectedNormalizedDetent = normalizedDetents[index]!;
@@ -411,10 +417,6 @@ export const BottomSheet = (props: BottomSheetProps) => {
       setOpenOrder(++lastOpenOrder);
     }
   }
-  const { cornerRadii, cornerCurve, shadows, elevation, shadowColor } = useMemo(
-    () => resolveSurfaceStyle(surfaceStyle, isRTL),
-    [surfaceStyle, isRTL]
-  );
   const handleIndexChange = (event: { nativeEvent: { index: number } }) => {
     onIndexChange?.(event.nativeEvent.index);
   };

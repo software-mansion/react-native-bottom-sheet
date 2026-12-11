@@ -35,7 +35,7 @@ class BottomSheetCardShadowViewTest {
   @Test
   fun `edge band covers the blur, spread, offset and corners`() {
     val view = shadowView()
-    view.setCornerRadii(floatArrayOf(20f, 10f, 0f, 0f))
+    view.setCornerRadii(floatArrayOf(20f, 10f, 0f, 0f), emptyList())
     view.setShadows(listOf(CardShadow(0f, -6f, 24f, 2f, 0)))
     assertEquals(36f + 2f + 6f + 20f + 1f, view.edgeBand, 0f)
     view.setShadows(emptyList())

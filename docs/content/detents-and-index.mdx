@@ -33,10 +33,10 @@ detents={[
 ```
 
 `value` takes any of the forms above. The options are [`insets`](#insets),
-[`programmatic`](#programmatic-only-detents) and, on `ModalBottomSheet`,
-[`scrimOpacity`](modal-sheets#scrim). A detent that leaves out an option,
-including a bare value, takes that option’s default, so `300` and
-`{ value: 300 }` are the same detent.
+[`programmatic`](#programmatic-only-detents), [`surfaceStyle`](#surface-style)
+and, on `ModalBottomSheet`, [`scrimOpacity`](modal-sheets#scrim). A detent that
+leaves out an option, including a bare value, takes that option’s default, so
+`300` and `{ value: 300 }` are the same detent.
 
 Percentage values from `0%` through `100%`, including decimals such as `12.5%`,
 resolve against the available sheet height and update when that height changes.
@@ -122,6 +122,36 @@ its bottom inset. The surface and content are laid out once, against the widest
 card, and scaled uniformly to fit narrower ones, as with iOS sheets, so content
 never reflows as the card’s edges move. Touches in the gaps reach the scrim or
 whatever is behind the sheet.
+
+## Surface style
+
+Use `surfaceStyle` on an open detent to override the sheet's corner radii at
+that height. Set `borderRadius` for all four corners, or use individual physical
+or start/end corner radius properties. Corners without an override keep their
+sheet-wide radius. Each corner interpolates linearly between adjacent open
+detents, and the surface, content clip, and shadows follow its outline.
+
+The first open detent keeps its shape as the sheet closes. Coincident detents
+share the first explicit corner style at their position.
+
+```tsx
+<BottomSheet
+  topInset={0}
+  surfaceStyle={{ borderRadius: 32 }}
+  detents={[
+    0,
+    { value: '50%', insets: { left: 8, right: 8, bottom: 16 } },
+    {
+      value: '100%',
+      surfaceStyle: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+    },
+  ]}
+  index={index}
+  onIndexChange={setIndex}
+>
+  {content}
+</BottomSheet>
+```
 
 ## Top inset
 

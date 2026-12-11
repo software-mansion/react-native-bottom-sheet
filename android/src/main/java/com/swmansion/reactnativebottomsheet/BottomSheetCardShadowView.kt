@@ -11,6 +11,7 @@ import android.os.Build
 import android.view.View
 import com.facebook.react.uimanager.PointerEvents
 import com.facebook.react.uimanager.ReactPointerEventsView
+import com.swmansion.reactnativebottomsheet.host.spreadCornerRadius
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -36,12 +37,12 @@ internal data class CardShadow(
  * Drawn the way React Native draws `boxShadow`: the shadow's shape, blurred, with the card clipped
  * out of it. Hardware-accelerated blurs on shapes need API 28, so earlier versions draw no shadow.
  */
-internal class BottomSheetCardShadowView(context: Context) :
-  View(context), ReactPointerEventsView {
+internal class BottomSheetCardShadowView(context: Context) : View(context), ReactPointerEventsView {
   // Spans the whole sheet container, gaps included, so React Native must not target it.
   override val pointerEvents: PointerEvents = PointerEvents.NONE
 
   private val cornerRadii = FloatArray(4)
+  private var shadowCornerRadii: List<FloatArray> = emptyList()
   private var shadows: List<CardShadow> = emptyList()
   private var blurFilters: List<BlurMaskFilter?> = emptyList()
   private var shapeLeft = 0f
@@ -84,9 +85,20 @@ internal class BottomSheetCardShadowView(context: Context) :
     invalidate()
   }
 
-  fun setCornerRadii(radii: FloatArray) {
-    if (radii.contentEquals(cornerRadii)) return
+  /** The card's corner radii, and each shadow's, already grown by its spread. */
+  fun setCornerRadii(radii: FloatArray, shadowRadii: List<FloatArray>) {
+    if (
+      radii.contentEquals(cornerRadii) &&
+        shadowRadii.size == shadowCornerRadii.size &&
+        shadowRadii.indices.all { shadowRadii[it].contentEquals(shadowCornerRadii[it]) }
+    ) {
+      return
+    }
     radii.copyInto(cornerRadii)
+    if (shadowRadii.size != shadowCornerRadii.size) {
+      shadowCornerRadii = List(shadowRadii.size) { FloatArray(4) }
+    }
+    for (i in shadowRadii.indices) shadowRadii[i].copyInto(shadowCornerRadii[i])
     updateEdgeBand()
     invalidate()
   }
@@ -135,7 +147,7 @@ internal class BottomSheetCardShadowView(context: Context) :
     // The first listed shadow goes on top, so it is drawn last.
     for (index in shadows.lastIndex downTo 0) {
       val shadow = shadows[index]
-      if (!buildPath(shadow.spreadDistance)) continue
+      if (!buildPath(shadow.spreadDistance, shadowCornerRadii.getOrNull(index))) continue
       paint.color = shadow.color
       paint.maskFilter = blurFilters[index]
       canvas.save()
@@ -147,17 +159,20 @@ internal class BottomSheetCardShadowView(context: Context) :
   }
 
   /**
-   * The card's outline grown by `outset`, as a `boxShadow` spread does. Returns false if a negative
-   * spread leaves no shape, which then casts no shadow.
+   * The card's outline grown by `outset`, as a `boxShadow` spread does, with `grownRadii` as its
+   * corners when given. Returns false if a negative spread leaves no shape, which then casts no
+   * shadow.
    */
-  private fun buildPath(outset: Float): Boolean {
+  private fun buildPath(outset: Float, grownRadii: FloatArray? = null): Boolean {
     shapeRect.set(shapeLeft, 0f, shapeRight, shapeHeight)
     shapeRect.inset(-outset, -outset)
     if (shapeRect.width() <= 0f || shapeRect.height() <= 0f) return false
     val limit = minOf(shapeRect.width(), shapeRect.height()) / 2f
     for (corner in 0 until 4) {
-      val base = cornerRadii[corner]
-      val radius = if (base > 0f) (base + outset).coerceIn(0f, limit) else 0f
+      val radius =
+        (grownRadii?.get(corner) ?: spreadCornerRadius(cornerRadii[corner], outset)).coerceAtMost(
+          limit,
+        )
       pathRadii[corner * 2] = radius
       pathRadii[corner * 2 + 1] = radius
     }
