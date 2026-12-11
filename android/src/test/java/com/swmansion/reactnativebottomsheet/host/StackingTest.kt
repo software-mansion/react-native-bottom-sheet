@@ -7,19 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val PEEK = 10f
-private const val WIDTH_INSET = 32f
+private const val INSET = 16f
 private const val CARD_WIDTH = 400f
 
 // The default level, as `stackLevelsOrDefault` gives it without levels. Its color is a stand-in,
 // as `android.graphics.Color` is a stub on the JVM.
-private val DEFAULT = listOf(StackLevel(PEEK, WIDTH_INSET, dimColor = 1))
+private val DEFAULT = listOf(StackLevel(PEEK, INSET, dimColor = 1))
 
 // Three levels like the "FAN3" worked example: edges 10, 18 and 24 above the sheet in front.
 private val FAN3 =
   listOf(
-    StackLevel(10f, 32f, dimColor = 1),
-    StackLevel(8f, 56f, dimColor = 2),
-    StackLevel(6f, 76f, dimColor = 3),
+    StackLevel(10f, 16f, dimColor = 1),
+    StackLevel(8f, 28f, dimColor = 2),
+    StackLevel(6f, 38f, dimColor = 3),
   )
 
 class StackingTest {
@@ -69,7 +69,7 @@ class StackingTest {
   @Test
   fun `a sheet as tall as the one above is pushed back in full`() {
     val push = push(driverPosition = 800f, coveredPosition = 800f)
-    assertEquals(1f - WIDTH_INSET / CARD_WIDTH, scaleOf(push), 1e-4f)
+    assertEquals(1f - 2f * INSET / CARD_WIDTH, scaleOf(push), 1e-4f)
     assertEquals(PEEK, push.shift, 1e-4f)
   }
 
@@ -92,7 +92,7 @@ class StackingTest {
     // Halfway from medium to large, 1.38 * 0.5 - 0.38 * 0.25 of the push; the shift stays linear.
     val push = push(driverPosition = 600f, coveredPosition = 800f)
     assertEquals(0.595f, push.progress, 1e-4f)
-    assertEquals(1f - 0.595f * WIDTH_INSET / CARD_WIDTH, scaleOf(push), 1e-4f)
+    assertEquals(1f - 0.595f * 2f * INSET / CARD_WIDTH, scaleOf(push), 1e-4f)
     assertEquals(PEEK / 2f, push.shift, 1e-4f)
   }
 
@@ -112,7 +112,7 @@ class StackingTest {
   @Test
   fun `a sheet with one open detent pushes from closed to open`() {
     val push = push(400f, 800f, detents = listOf(0f, 800f))
-    assertEquals(1f - 0.595f * WIDTH_INSET / CARD_WIDTH, scaleOf(push), 1e-4f)
+    assertEquals(1f - 0.595f * 2f * INSET / CARD_WIDTH, scaleOf(push), 1e-4f)
     assertEquals(PEEK / 2f, push.shift, 1e-4f)
   }
 
@@ -127,7 +127,7 @@ class StackingTest {
   fun `a sheet resting just below the edge shifts it only as far as the peek needs`() {
     // The driver's large detent rests 4 below the covered edge, so 6 more show 10.
     val push = push(driverPosition = 800f, coveredPosition = 804f)
-    assertEquals(1f - WIDTH_INSET / CARD_WIDTH, scaleOf(push), 1e-4f)
+    assertEquals(1f - 2f * INSET / CARD_WIDTH, scaleOf(push), 1e-4f)
     assertEquals(6f, push.shift, 1e-4f)
   }
 
@@ -139,7 +139,7 @@ class StackingTest {
   @Test
   fun `a card no wider than the inset is not scaled`() {
     val push = push(driverPosition = 800f, coveredPosition = 800f)
-    assertEquals(1f, scaleOf(push, cardWidth = WIDTH_INSET), 0f)
+    assertEquals(1f, scaleOf(push, cardWidth = 2f * INSET), 0f)
     assertEquals(PEEK, push.shift, 1e-4f)
   }
 
@@ -246,7 +246,7 @@ class StackingTest {
   }
 
   @Test
-  fun `a level without a width inset still moves the edge`() {
+  fun `a level without an inset still moves the edge`() {
     val levels = listOf(StackLevel(10f, 0f, dimColor = 1))
     val push = push(800f, 800f, levels = levels)
     assertEquals(1f, scaleOf(push), 0f)
@@ -257,7 +257,7 @@ class StackingTest {
 
   private fun pushWith(
     progress: Float,
-    widthInset: Float,
+    inset: Float,
     depth: Int = 0,
     shift: Float = 0f,
     fullShift: Float = 0f,
@@ -266,7 +266,7 @@ class StackingTest {
       progress,
       shift,
       fullShift,
-      StackLevel(10f, widthInset, 1),
+      StackLevel(10f, inset, 1),
       depth.toFloat(),
       open = 1f,
       slides = true,
@@ -279,39 +279,39 @@ class StackingTest {
 
   @Test
   fun `a single push gives its own values`() {
-    val fold = foldStackPushes(listOf(pushWith(0.5f, 32f, shift = 4f, fullShift = 10f)))!!
-    assertEquals(16f, fold.inset, 1e-4f)
+    val fold = foldStackPushes(listOf(pushWith(0.5f, 16f, shift = 4f, fullShift = 10f)))!!
+    assertEquals(8f, fold.inset, 1e-4f)
     assertEquals(4f, fold.shift, 1e-4f)
   }
 
   @Test
   fun `a fully pushing deeper sheet replaces the nearer one, in any order`() {
-    val near = pushWith(1f, 32f, depth = 0, shift = 10f, fullShift = 10f)
-    val deep = pushWith(1f, 56f, depth = 1, shift = 18f, fullShift = 18f)
+    val near = pushWith(1f, 16f, depth = 0, shift = 10f, fullShift = 10f)
+    val deep = pushWith(1f, 28f, depth = 1, shift = 18f, fullShift = 18f)
     for (pushes in listOf(listOf(near, deep), listOf(deep, near))) {
       val fold = foldStackPushes(pushes)!!
-      assertEquals(56f, fold.inset, 1e-4f)
+      assertEquals(28f, fold.inset, 1e-4f)
       assertEquals(18f, fold.shift, 1e-4f)
     }
   }
 
   @Test
   fun `pushes at the same depth fold the same way in any order`() {
-    val weak = pushWith(0.25f, 32f, depth = 1, shift = 2f, fullShift = 10f)
-    val strong = pushWith(1f, 56f, depth = 1, shift = 18f, fullShift = 18f)
+    val weak = pushWith(0.25f, 16f, depth = 1, shift = 2f, fullShift = 10f)
+    val strong = pushWith(1f, 28f, depth = 1, shift = 18f, fullShift = 18f)
     for (pushes in listOf(listOf(weak, strong), listOf(strong, weak))) {
       val fold = foldStackPushes(pushes)!!
-      assertEquals(56f, fold.inset, 1e-4f)
+      assertEquals(28f, fold.inset, 1e-4f)
       assertEquals(18f, fold.shift, 1e-4f)
     }
   }
 
   @Test
   fun `a partial deeper push blends towards its full values`() {
-    val near = pushWith(1f, 32f, depth = 0, shift = 10f, fullShift = 10f)
-    val deep = pushWith(0.25f, 56f, depth = 1, shift = 9f, fullShift = 18f)
+    val near = pushWith(1f, 16f, depth = 0, shift = 10f, fullShift = 10f)
+    val deep = pushWith(0.25f, 28f, depth = 1, shift = 9f, fullShift = 18f)
     val fold = foldStackPushes(listOf(near, deep))!!
-    assertEquals(32f * 0.75f + 56f * 0.25f, fold.inset, 1e-4f)
+    assertEquals(16f * 0.75f + 28f * 0.25f, fold.inset, 1e-4f)
     assertEquals(10f * 0.75f + 18f * 0.25f, fold.shift, 1e-4f)
   }
 
@@ -321,7 +321,7 @@ class StackingTest {
     val byB = push(800f, 800f, depth = 0, beneath = 1)
     val closedC = push(0f, 800f, depth = 1, beneath = 2, open = 0f)
     val fold = foldStackPushes(listOf(byB, closedC))!!
-    assertEquals(WIDTH_INSET, fold.inset, 1e-4f)
+    assertEquals(INSET, fold.inset, 1e-4f)
     assertEquals(PEEK, fold.shift, 1e-4f)
   }
 
@@ -340,7 +340,7 @@ class StackingTest {
         )!!
       // B's inset is its push's progress of its level's; A covers the same share of its way.
       val bShare = onB.progress
-      val aShare = (onA.inset - FAN3[0].widthInset) / (FAN3[1].widthInset - FAN3[0].widthInset)
+      val aShare = (onA.inset - FAN3[0].inset) / (FAN3[1].inset - FAN3[0].inset)
       assertEquals(bShare, aShare, 1e-4f)
       val aShiftShare = (onA.shift - FAN3[0].peek) / FAN3[1].peek
       assertEquals(bShare, aShiftShare, 1e-4f)
@@ -353,7 +353,7 @@ class StackingTest {
     val byB = push(800f, 800f, depth = 0, beneath = 1, levels = FAN3)
     val byC = push(782f, 800f, depth = 1, beneath = 2, levels = FAN3, detents = listOf(0f, 782f))
     val fold = foldStackPushes(listOf(byB, byC))!!
-    assertEquals(FAN3[1].widthInset, fold.inset, 1e-4f)
+    assertEquals(FAN3[1].inset, fold.inset, 1e-4f)
     assertEquals(byC.shift, fold.shift, 1e-4f)
   }
 
@@ -372,7 +372,7 @@ class StackingTest {
         // C's detents already rest higher, by the 4 of B's peek that is left to go.
         lift = -4f,
       )
-    assertEquals(44f, push.widthInset, 1e-4f)
+    assertEquals(22f, push.inset, 1e-4f)
     assertEquals(0f, push.shift, 1e-4f)
     assertEquals(
       StackDims(StackDim(1, 0.5f), StackDim(2, 0.5f)),
@@ -444,7 +444,7 @@ class StackingTest {
   @Test
   fun `a deeper sheet right behind the one in front darkens as the top sheet opens`() {
     // The default levels: the second adds no peek and no inset, so only its color differs.
-    val levels = listOf(StackLevel(10f, 32f, dimColor = 1), StackLevel(0f, 32f, dimColor = 2))
+    val levels = listOf(StackLevel(10f, 16f, dimColor = 1), StackLevel(0f, 16f, dimColor = 2))
     val byB = push(800f, 800f, depth = 0, beneath = 1, levels = levels)
     val atMedium = push(400f, 800f, depth = 1, beneath = 2, levels = levels)
     assertEquals(

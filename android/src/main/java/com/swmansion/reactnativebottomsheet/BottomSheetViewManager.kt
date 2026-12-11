@@ -174,7 +174,7 @@ class BottomSheetViewManager :
         levels.add(
           StackLevel(
             peek = level.getDouble("peek").toFloat(),
-            widthInset = level.getDouble("widthInset").toFloat(),
+            inset = level.getDouble("inset").toFloat(),
             dimColor = processedColor(view, level, "dimColor", Color.TRANSPARENT),
           ),
         )

@@ -26,8 +26,8 @@ const DIM_COLORS = [
 type LevelSettings = {
   count: number;
   peek: number;
-  /** The first level's width inset; each deeper level adds another. */
-  widthInset: number;
+  /** The first level's inset; each deeper level adds another. */
+  inset: number;
   dimColor: number;
   /** The first level's dim alpha; each deeper level adds 0.04. */
   dimAlpha: number;
@@ -36,7 +36,7 @@ type LevelSettings = {
 const INITIAL_SETTINGS: LevelSettings = {
   count: 3,
   peek: 10,
-  widthInset: 32,
+  inset: 16,
   dimColor: 0,
   dimAlpha: 0.12,
 };
@@ -45,7 +45,7 @@ const toLevels = (settings: LevelSettings): StackLevel[] => {
   const { rgb } = DIM_COLORS[settings.dimColor]!;
   return Array.from({ length: settings.count }, (_, level) => ({
     peek: settings.peek,
-    widthInset: settings.widthInset * (level + 1),
+    inset: settings.inset * (level + 1),
     dimColor: `rgba(${rgb}, ${Math.min(1, settings.dimAlpha + level * 0.04).toFixed(2)})`,
   }));
 };
@@ -110,12 +110,12 @@ const LevelControls = ({
         max={30}
       />
       <Stepper
-        label="widthInset"
-        value={settings.widthInset}
-        onChange={(widthInset) => set({ widthInset })}
-        step={8}
+        label="inset"
+        value={settings.inset}
+        onChange={(inset) => set({ inset })}
+        step={4}
         min={0}
-        max={64}
+        max={32}
       />
       <Stepper
         label="dim alpha"

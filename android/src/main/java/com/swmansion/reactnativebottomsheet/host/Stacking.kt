@@ -4,11 +4,11 @@ import java.lang.ref.WeakReference
 
 /**
  * How a stacked sheet pushes back one sheet beneath it: how far its edge peeks out above the sheet
- * in front, how much narrower it is drawn, across both sides, and the color its card is dimmed
- * with. Lengths in dp from props, in px once [inPixels] converts them.
+ * in front, how far each of its sides is drawn in, and the color its card is dimmed with. Lengths
+ * in dp from props, in px once [inPixels] converts them.
  */
-internal data class StackLevel(val peek: Float, val widthInset: Float, val dimColor: Int) {
-  fun inPixels(density: Float) = copy(peek = peek * density, widthInset = widthInset * density)
+internal data class StackLevel(val peek: Float, val inset: Float, val dimColor: Int) {
+  fun inPixels(density: Float) = copy(peek = peek * density, inset = inset * density)
 }
 
 // The level a stacked sheet without levels pushes by: one sheet, as native iOS sheets show, dimmed
@@ -48,7 +48,7 @@ internal fun peekThrough(levels: List<StackLevel>, count: Float): Float {
 internal fun slidesToLevel(levels: List<StackLevel>, depth: Int): Boolean {
   val level = levels.getOrNull(depth) ?: return false
   val previous = levels.getOrNull(depth - 1) ?: return false
-  return level.peek > 0f || level.widthInset != previous.widthInset
+  return level.peek > 0f || level.inset != previous.inset
 }
 
 /**
@@ -89,11 +89,11 @@ internal data class StackPush(
   /** The level after [level], while the card is on its way between the two. */
   val next: NextStackLevel? = null,
 ) {
-  /** How much narrower the card is drawn once the push is full. */
-  val widthInset: Float
+  /** How far each side of the card is drawn in once the push is full. */
+  val inset: Float
     get() =
-      if (next == null) level.widthInset
-      else level.widthInset + (next.level.widthInset - level.widthInset) * next.fraction
+      if (next == null) level.inset
+      else level.inset + (next.level.inset - level.inset) * next.fraction
 }
 
 /** The level a card is [fraction] of the way to, and whether it slides further back to it. */
@@ -151,7 +151,8 @@ internal fun stackPush(
 }
 
 /**
- * How far a covered card is pushed back: how much narrower it is drawn, and how far it moves up.
+ * How far a covered card is pushed back: how far each of its sides is drawn in, and how far it
+ * moves up.
  */
 internal data class StackFold(val inset: Float, val shift: Float)
 
@@ -166,11 +167,11 @@ internal fun foldStackPushes(pushes: List<StackPush>): StackFold? {
   // registered first.
   val sorted = pushes.sortedWith(compareBy({ it.depth }, { it.progress }))
   val first = sorted.firstOrNull() ?: return null
-  var inset = first.progress * first.widthInset
+  var inset = first.progress * first.inset
   var shift = first.shift
   for (push in sorted.drop(1)) {
     val weight = push.progress.coerceIn(0f, 1f)
-    inset = inset * (1f - weight) + push.widthInset * weight
+    inset = inset * (1f - weight) + push.inset * weight
     shift = shift * (1f - weight) + push.fullShift * weight
   }
   return StackFold(inset, shift)
@@ -229,9 +230,9 @@ internal fun foldStackDims(layers: List<StackDimLayer>): StackDims? {
   return StackDims(base.copy(opacity = base.opacity * (1f - (over?.opacity ?: 0f))), over)
 }
 
-/** The scale a card [cardWidth] wide is drawn at, [inset] narrower across both sides. */
+/** The scale a card [cardWidth] wide is drawn at, with each side [inset] further in. */
 internal fun stackScale(inset: Float, cardWidth: Float): Float =
-  if (cardWidth > inset) 1f - inset / cardWidth else 1f
+  if (cardWidth > 2f * inset) 1f - 2f * inset / cardWidth else 1f
 
 /**
  * A sheet's part in the stack. A `stacked` modal sheet pushes back the open modal sheets beneath

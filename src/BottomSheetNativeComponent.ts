@@ -47,14 +47,14 @@ export interface NativeProps extends ViewProps {
   // native iOS sheets do.
   stacked?: boolean;
   // How a stacked sheet pushes back the sheets beneath it, nearest first: how
-  // far each one's edge peeks out above the one in front, how much narrower it
-  // is drawn, and the color its card is dimmed with. Resolved in JS from the
+  // far each one's edge peeks out above the one in front, how far each of its
+  // sides is drawn in, and the color its card is dimmed with. Resolved in JS from the
   // provider, so a stacked sheet always has at least one level. Nested colors
   // are not processed by the view config, so JS passes them processed.
   stackLevels?: ReadonlyArray<
     Readonly<{
       peek: CodegenTypes.Double;
-      widthInset: CodegenTypes.Double;
+      inset: CodegenTypes.Double;
       dimColor: ColorValue;
     }>
   >;

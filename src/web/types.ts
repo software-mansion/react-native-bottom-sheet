@@ -99,7 +99,7 @@ export type BottomSheetWebElements = Readonly<{
 /** How a stacked sheet pushes back one sheet beneath it; see `StackLevel`. */
 export type WebStackLevel = Readonly<{
   peek: number;
-  widthInset: number;
+  inset: number;
   /** Processed, or a CSS color string. */
   dimColor: ColorValue;
 }>;

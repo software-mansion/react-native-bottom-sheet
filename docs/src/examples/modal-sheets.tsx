@@ -311,16 +311,16 @@ const FULL = STACK_DETENTS.length - 1;
 
 interface EditableLevel {
   peek: number;
-  widthInset: number;
+  inset: number;
   /** The alpha of the black `dimColor`. */
   dim: number;
 }
 
 // The first is what native iOS sheets use; each deeper one steps further back.
 const INITIAL_STACK_LEVELS: EditableLevel[] = [
-  { peek: 10, widthInset: 32, dim: 0.12 },
-  { peek: 8, widthInset: 64, dim: 0.2 },
-  { peek: 6, widthInset: 96, dim: 0.28 },
+  { peek: 10, inset: 16, dim: 0.12 },
+  { peek: 8, inset: 32, dim: 0.2 },
+  { peek: 6, inset: 48, dim: 0.28 },
 ];
 
 const INITIAL_LEVEL_COUNT = 2;
@@ -329,11 +329,11 @@ const LEVEL_ORDINALS = ['1st', '2nd', '3rd'];
 
 const toStackLevel = ({
   peek,
-  widthInset,
+  inset,
   dim,
 }: EditableLevel): StackLevel => ({
   peek,
-  widthInset,
+  inset,
   dimColor: `rgba(0, 0, 0, ${dim})`,
 });
 
@@ -470,13 +470,13 @@ export const StackedExample = interactiveExample(
                   onChange={(value) => editLevel({ peek: Math.round(value) })}
                 />
                 <Slider
-                  label="widthInset"
+                  label="inset"
                   min={0}
-                  max={120}
-                  value={level.widthInset}
+                  max={60}
+                  value={level.inset}
                   formatValue={(value) => `${Math.round(value)} pt`}
                   onChange={(value) =>
-                    editLevel({ widthInset: Math.round(value) })
+                    editLevel({ inset: Math.round(value) })
                   }
                 />
               </ControlRow>
@@ -510,8 +510,8 @@ export const StackedExample = interactiveExample(
   stackLevels={[
 ${shown
   .map(
-    ({ peek, widthInset, dim }) =>
-      `    { peek: ${peek}, widthInset: ${widthInset}, dimColor: 'rgba(0, 0, 0, ${dim})' },`
+    ({ peek, inset, dim }) =>
+      `    { peek: ${peek}, inset: ${inset}, dimColor: 'rgba(0, 0, 0, ${dim})' },`
   )
   .join('\n')}
   ]}

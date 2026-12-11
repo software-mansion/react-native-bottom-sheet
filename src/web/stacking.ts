@@ -10,7 +10,7 @@ import type {
 // The level a stacked sheet without levels pushes by: one sheet, as native iOS
 // sheets show. JS always passes at least one; this guards a missing prop.
 const DEFAULT_LEVELS: ReadonlyArray<WebStackLevel> = [
-  { peek: 10, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.12)' },
+  { peek: 10, inset: 16, dimColor: 'rgba(0, 0, 0, 0.12)' },
 ];
 
 // How far a sheet is pushed back for `progress`, the covering sheet's linear
@@ -325,7 +325,7 @@ const slidesToLevel = (levels: ReadonlyArray<WebStackLevel>, depth: number) => {
   return (
     level !== undefined &&
     previous !== undefined &&
-    (level.peek > 0 || level.widthInset !== previous.widthInset)
+    (level.peek > 0 || level.inset !== previous.inset)
   );
 };
 
@@ -359,8 +359,8 @@ type Push = {
   depth: number;
   /** The eased progress towards the full push, in 0-1. */
   progress: number;
-  /** How much narrower the card is drawn once the push is full. */
-  widthInset: number;
+  /** How far each side of the card is drawn in once the push is full. */
+  inset: number;
   /** How far the card's top moves up, or down when negative. */
   shift: number;
   /** The shift once the push is full, at the pushing sheet's tallest detent. */
@@ -377,14 +377,14 @@ type Push = {
  * each one's push at its depth beneath it. The nearest sheet's push is the
  * base, and each deeper level takes over from it as its sheet's push grows,
  * so every sheet beneath moves at once with the one being dragged rather than
- * waiting for its push to overtake the nearer one. Returns how much narrower
- * the card is drawn and how far it moves up.
+ * waiting for its push to overtake the nearer one. Returns how far
+ * each side of the card is drawn in and how far it moves up.
  */
 export const foldStackPushes = (
   pushes: ReadonlyArray<{
     depth: number;
     progress: number;
-    widthInset: number;
+    inset: number;
     shift: number;
     fullShift: number;
   }>
@@ -396,11 +396,11 @@ export const foldStackPushes = (
   );
   const first = sorted[0];
   if (first === undefined) return null;
-  let inset = first.progress * first.widthInset;
+  let inset = first.progress * first.inset;
   let shift = first.shift;
   for (const push of sorted.slice(1)) {
     const weight = Math.min(Math.max(push.progress, 0), 1);
-    inset = inset * (1 - weight) + push.widthInset * weight;
+    inset = inset * (1 - weight) + push.inset * weight;
     shift = shift * (1 - weight) + push.fullShift * weight;
   }
   return { inset, shift };
@@ -470,8 +470,7 @@ const stackPush = (
   return {
     depth,
     progress,
-    widthInset:
-      level.widthInset + (next.widthInset - level.widthInset) * toNext,
+    inset: level.inset + (next.inset - level.inset) * toNext,
     shift:
       reach *
       interpolate(
@@ -540,7 +539,7 @@ const follow = (
   const { inset, shift } = folded;
   const { left, right } = sheet.cardSides(rest);
   const width = right - left;
-  const scale = width > inset ? 1 - inset / width : 1;
+  const scale = width > 2 * inset ? 1 - (2 * inset) / width : 1;
   sheet.setStackTransform(
     scale >= 1 && shift === 0
       ? null

@@ -130,19 +130,19 @@ afterEach(() => {
 
 const DEFAULT: WebStackLevel = {
   peek: 10,
-  widthInset: 32,
+  inset: 16,
   dimColor: 'rgba(0, 0, 0, 0.12)',
 };
 
 const NATIVE: WebStackLevel[] = [
   DEFAULT,
-  { peek: 0, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.16)' },
+  { peek: 0, inset: 16, dimColor: 'rgba(0, 0, 0, 0.16)' },
 ];
 
 const FAN3: WebStackLevel[] = [
-  { peek: 10, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.12)' },
-  { peek: 8, widthInset: 56, dimColor: 'rgba(0, 0, 0, 0.16)' },
-  { peek: 6, widthInset: 76, dimColor: 'rgba(0, 0, 0, 0.2)' },
+  { peek: 10, inset: 16, dimColor: 'rgba(0, 0, 0, 0.12)' },
+  { peek: 8, inset: 28, dimColor: 'rgba(0, 0, 0, 0.16)' },
+  { peek: 6, inset: 38, dimColor: 'rgba(0, 0, 0, 0.2)' },
 ];
 
 describe('resolveStackLevels', () => {
@@ -152,9 +152,9 @@ describe('resolveStackLevels', () => {
   });
 
   test('fills omitted fields from the defaults', () => {
-    expect(resolveStackLevels([{ peek: 4 }, { widthInset: 0 }])).toEqual([
+    expect(resolveStackLevels([{ peek: 4 }, { inset: 0 }])).toEqual([
       { ...DEFAULT, peek: 4 },
-      { ...DEFAULT, widthInset: 0 },
+      { ...DEFAULT, inset: 0 },
     ]);
   });
 
@@ -176,8 +176,8 @@ describe('resolveStackLevels', () => {
     expect(() => resolveStackLevels([{}, { peek: -1 }])).toThrow(
       'stackLevels[1]: `peek`'
     );
-    expect(() => resolveStackLevels([{ widthInset: Number.NaN }])).toThrow(
-      'stackLevels[0]: `widthInset`'
+    expect(() => resolveStackLevels([{ inset: Number.NaN }])).toThrow(
+      'stackLevels[0]: `inset`'
     );
     expect(() => resolveStackLevels([{ dimColor: 'nope' }])).toThrow(
       'stackLevels[0]: `dimColor`'
@@ -190,20 +190,20 @@ describe('foldStackPushes', () => {
     const weak = {
       depth: 1,
       progress: 0.25,
-      widthInset: 32,
+      inset: 16,
       shift: 2,
       fullShift: 10,
     };
     const strong = {
       depth: 1,
       progress: 1,
-      widthInset: 56,
+      inset: 28,
       shift: 18,
       fullShift: 18,
     };
     const fold = foldStackPushes([weak, strong]);
     expect(foldStackPushes([strong, weak])).toEqual(fold);
-    expect(fold).toEqual({ inset: 56, shift: 18 });
+    expect(fold).toEqual({ inset: 28, shift: 18 });
   });
 });
 
@@ -318,7 +318,7 @@ describe('applyStacks', () => {
   test('takes the deepest full push, and falls back when the top sheet lowers', () => {
     const levels: WebStackLevel[] = [
       DEFAULT,
-      { peek: 10, widthInset: 56, dimColor: 'rgba(0, 0, 0, 0.16)' },
+      { peek: 10, inset: 28, dimColor: 'rgba(0, 0, 0, 0.16)' },
     ];
     const a = makeSheet({ openOrder: 1, open: FULL });
     const b = makeSheet({
@@ -349,7 +349,7 @@ describe('applyStacks', () => {
   test('moves every sheet beneath at once while the top sheet drags', () => {
     const levels: WebStackLevel[] = [
       DEFAULT,
-      { peek: 10, widthInset: 56, dimColor: 'rgba(0, 0, 0, 0.16)' },
+      { peek: 10, inset: 28, dimColor: 'rgba(0, 0, 0, 0.16)' },
     ];
     const a = makeSheet({ openOrder: 1, open: FULL });
     const b = makeSheet({
@@ -394,7 +394,7 @@ describe('applyStacks', () => {
     });
     register(beneath, top);
     (top.config as unknown as { stackLevels: WebStackLevel[] }).stackLevels = [
-      { peek: 16, widthInset: 48, dimColor: 'rgba(255, 0, 0, 0.3)' },
+      { peek: 16, inset: 24, dimColor: 'rgba(255, 0, 0, 0.3)' },
     ];
     applyStacks();
     expect(top.drop).toBe(16);
@@ -402,13 +402,13 @@ describe('applyStacks', () => {
     expect(beneath.dim.color).toBe('rgba(255, 0, 0, 0.3)');
   });
 
-  test('moves the sheet beneath without scaling when the level has no width inset', () => {
+  test('moves the sheet beneath without scaling when the level has no inset', () => {
     const beneath = makeSheet({ openOrder: 1, open: FULL });
     const top = makeSheet({
       openOrder: 2,
       open: FULL,
       stacked: true,
-      stackLevels: [{ ...DEFAULT, widthInset: 0 }],
+      stackLevels: [{ ...DEFAULT, inset: 0 }],
     });
     register(beneath, top);
     expect(beneath.transform).toEqual({

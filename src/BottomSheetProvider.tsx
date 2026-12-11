@@ -126,8 +126,8 @@ export interface BottomSheetProviderProps {
    * leaves them in view:
    *
    * @default [
-   *   { peek: 10, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.12)' },
-   *   { peek: 0, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.16)' },
+   *   { peek: 10, inset: 16, dimColor: 'rgba(0, 0, 0, 0.12)' },
+   *   { peek: 0, inset: 16, dimColor: 'rgba(0, 0, 0, 0.16)' },
    * ]
    */
   stackLevels?: ReadonlyArray<StackLevel>;

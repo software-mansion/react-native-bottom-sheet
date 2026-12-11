@@ -161,7 +161,7 @@ using namespace facebook::react;
     for (const auto &level : newViewProps.stackLevels) {
       [levels addObject:@{
         @"peek" : @(level.peek),
-        @"widthInset" : @(level.widthInset),
+        @"inset" : @(level.inset),
         @"dimColor" : RCTUIColorFromSharedColor(level.dimColor) ?: [UIColor colorWithWhite:0 alpha:0.12],
       }];
     }

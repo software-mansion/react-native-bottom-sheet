@@ -114,8 +114,8 @@ is one sheet shown beneath the top one, nearest first:
 
 - `peek`: how far its top edge peeks out above the sheet in front of it, in
   points. Defaults to `10`.
-- `widthInset`: how much narrower it is drawn than on its own, in points.
-  Defaults to `32`.
+- `inset`: how far each of its sides is drawn in from where it is on its own, in
+  points. Defaults to `16`.
 - `dimColor`: the color drawn over its card while it’s covered. It fades in as
   the sheet directly above opens, and deeper sheets darken as far as they are
   pushed further back. Its alpha is how dark it gets. Defaults to
@@ -136,8 +136,8 @@ opens.
 <BottomSheetProvider
   stacked
   stackLevels={[
-    { peek: 10, widthInset: 32, dimColor: 'rgba(0, 0, 0, 0.12)' },
-    { peek: 8, widthInset: 56, dimColor: 'rgba(0, 0, 0, 0.16)' },
+    { peek: 10, inset: 16, dimColor: 'rgba(0, 0, 0, 0.12)' },
+    { peek: 8, inset: 28, dimColor: 'rgba(0, 0, 0, 0.16)' },
   ]}
 >
   {/* ... */}

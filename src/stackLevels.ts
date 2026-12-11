@@ -14,12 +14,12 @@ export type StackLevel = {
    */
   peek?: number;
   /**
-   * How much narrower this sheet is drawn than it is on its own, in points,
-   * across both sides.
+   * How far each side of this sheet is drawn in from where it is on its own, in
+   * points.
    *
-   * @default 32
+   * @default 16
    */
-  widthInset?: number;
+  inset?: number;
   /**
    * The color drawn over this sheet's card while it is covered. Its alpha is
    * how dark it gets. Pass a dynamic color (`PlatformColor`, `DynamicColorIOS`)
@@ -34,7 +34,7 @@ export type StackLevel = {
 export const MAX_STACK_LEVELS = 5;
 
 export const DEFAULT_STACK_PEEK = 10;
-export const DEFAULT_STACK_WIDTH_INSET = 32;
+export const DEFAULT_STACK_INSET = 16;
 export const DEFAULT_STACK_DIM_COLOR = 'rgba(0, 0, 0, 0.12)';
 
 /**
@@ -49,7 +49,7 @@ const DEFAULT_STACK_LEVELS: ReadonlyArray<StackLevel> = [
 /** A level as the native hosts take it: every value set, the color processed. */
 export type NativeStackLevel = Readonly<{
   peek: number;
-  widthInset: number;
+  inset: number;
   // Processed: platform and dynamic colors stay objects the host resolves.
   dimColor: ColorValue;
 }>;
@@ -61,7 +61,7 @@ const invalidStackLevelError = (index: number, key: string, value: unknown) =>
 
 const resolveLength = (
   index: number,
-  key: 'peek' | 'widthInset',
+  key: 'peek' | 'inset',
   value: number | undefined,
   fallback: number
 ) => {
@@ -94,12 +94,7 @@ export const resolveStackLevels = (
     }
     return {
       peek: resolveLength(index, 'peek', level.peek, DEFAULT_STACK_PEEK),
-      widthInset: resolveLength(
-        index,
-        'widthInset',
-        level.widthInset,
-        DEFAULT_STACK_WIDTH_INSET
-      ),
+      inset: resolveLength(index, 'inset', level.inset, DEFAULT_STACK_INSET),
       dimColor,
     };
   });

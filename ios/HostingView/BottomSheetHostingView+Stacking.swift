@@ -30,7 +30,7 @@ private func dropBelow(_ levels: [StackLevel], _ beneath: CGFloat) -> CGFloat {
 /// it, rather than right behind it, so a card slides on its way there.
 private func slidesToLevel(_ levels: [StackLevel], _ depth: Int) -> Bool {
   guard depth > 0, depth < levels.count else { return false }
-  return levels[depth].peek > 0 || levels[depth].widthInset != levels[depth - 1].widthInset
+  return levels[depth].peek > 0 || levels[depth].inset != levels[depth - 1].inset
 }
 
 /// One layer of a card's dim: the level color of a sheet above, `depth`
@@ -114,8 +114,8 @@ private struct StackPushState {
   let depth: CGFloat
   /// The eased progress towards the full push.
   let progress: CGFloat
-  /// How much narrower the card is drawn once the push is full.
-  let widthInset: CGFloat
+  /// How far each side of the card is drawn in once the push is full.
+  let inset: CGFloat
   /// How far the card's top moves up, or down when negative.
   let shift: CGFloat
   /// The shift once the push is full, at the candidate's tallest detent.
@@ -139,7 +139,7 @@ private struct StackPushState {
     let toNext = placed - CGFloat(index)
     let level = levels[index]
     let next = levels[min(index + 1, last)]
-    widthInset = level.widthInset + (next.widthInset - level.widthInset) * toNext
+    inset = level.inset + (next.inset - level.inset) * toNext
 
     let fan = dropBelow(levels, CGFloat(push.top.beneath.count))
     let edge = peekThrough(levels, placed + 1)
@@ -207,14 +207,14 @@ extension BottomSheetHostingView {
   /// Samples per second of the stack animation, as the settle animation has.
   private static let stackSampleRate: CFTimeInterval = 120
 
-  /// Sets the levels from dictionaries of `peek`, `widthInset` and a `dimColor`
+  /// Sets the levels from dictionaries of `peek`, `inset` and a `dimColor`
   /// UIColor (possibly dynamic).
   public func setStackLevels(_ values: [NSDictionary]) {
     stackLevels = values.map { value in
       let number = { (key: String) in CGFloat(truncating: value[key] as? NSNumber ?? 0) }
       return StackLevel(
         peek: number("peek"),
-        widthInset: number("widthInset"),
+        inset: number("inset"),
         dimColor: value["dimColor"] as? UIColor ?? StackLevel.fallback.dimColor
       )
     }
@@ -399,17 +399,17 @@ extension BottomSheetHostingView {
     sheetContainerHeight - sheetContainer.transform.ty
   }
 
-  /// Whether a view the sheet is in, such as an inactive tab's screen, is
-  /// hidden.
-  private var isHostHidden: Bool {
-    sequence(first: self as UIView, next: \.superview).contains(where: \.isHidden)
+  /// The nearest hidden view the sheet is in, such as an inactive tab's
+  /// screen; nil while it shows.
+  private var hiddenHost: UIView? {
+    sequence(first: self as UIView, next: \.superview).first(where: \.isHidden)
   }
 
   /// Whether `other` is above this sheet in the same window and shows or hides
   /// with it, and their columns (see `cardMaxWidth`) share any width.
   private func isCovered(by other: BottomSheetHostingView) -> Bool {
     guard other !== self, other.window === window, other.stackRank > stackRank,
-          other.isHostHidden == isHostHidden
+          other.hiddenHost === hiddenHost
     else { return false }
     let column = columnInWindow
     let otherColumn = other.columnInWindow
@@ -554,7 +554,7 @@ extension BottomSheetHostingView {
   /// The pushes with their sheets at some positions, folded by depth: the
   /// nearest one's push is the base, and each deeper level takes over from it
   /// as its sheet's push grows, so every sheet beneath moves at once with the
-  /// one being dragged. How much narrower the card is drawn and how far it
+  /// one being dragged. How far each side of the card is drawn in and how far it
   /// moves up; nil without any push.
   private func foldStackPushes(
     _ pushes: [StackPush], at position: (BottomSheetHostingView) -> CGFloat
@@ -565,11 +565,11 @@ extension BottomSheetHostingView {
       $0.depth != $1.depth ? $0.depth < $1.depth : $0.progress < $1.progress
     }
     guard let first = sorted.first else { return nil }
-    var inset = first.progress * first.widthInset
+    var inset = first.progress * first.inset
     var shift = first.shift
     for push in sorted.dropFirst() {
       let weight = min(max(push.progress, 0), 1)
-      inset = inset * (1 - weight) + push.widthInset * weight
+      inset = inset * (1 - weight) + push.inset * weight
       shift = shift * (1 - weight) + push.fullShift * weight
     }
     return (inset, shift)
@@ -582,7 +582,7 @@ extension BottomSheetHostingView {
     guard let (inset, shift) = foldStackPushes(pushes, at: position) else { return .identity }
     let resting = openRestingPosition
     let card = cardRect(forPosition: resting)
-    let scale = card.width > inset ? 1 - inset / card.width : 1
+    let scale = card.width > 2 * inset ? 1 - 2 * inset / card.width : 1
     guard scale < 1 || shift != 0 else { return .identity }
 
     let pivot = CGPoint(x: card.midX, y: bounds.height - resting)

@@ -59,7 +59,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setWindowOverlay:(BOOL)windowOverlay;
 - (void)setOpenOrder:(NSInteger)openOrder;
 // How a stacked sheet pushes back the sheets beneath it, nearest first:
-// dictionaries of peek, widthInset and a dimColor UIColor (possibly dynamic).
+// dictionaries of peek, inset and a dimColor UIColor (possibly dynamic).
 // Empty on a sheet that isn't stacked.
 - (void)setStackLevels:(NSArray<NSDictionary *> *)levels;
 - (void)setScrimColor:(UIColor *_Nullable)color;
