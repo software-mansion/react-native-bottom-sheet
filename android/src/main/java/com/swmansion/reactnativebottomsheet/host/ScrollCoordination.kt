@@ -42,6 +42,8 @@ internal class ScrollCoordination(private val state: SheetState, private val sna
   private fun beginNestedPanIfNeeded() {
     if (state.isPanning) return
     state.isPanning = true
+    // Runs once the sheet takes the drag over from the scrollable, not when the scroll starts.
+    state.endEditing()
     // The user takes control: drop any index retained from props.
     state.pendingIndex = null
     state.reanchorScrimOpacity = null
