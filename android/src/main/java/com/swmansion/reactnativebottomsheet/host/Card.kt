@@ -1,5 +1,6 @@
 package com.swmansion.reactnativebottomsheet.host
 
+import android.graphics.Color
 import android.view.View
 import com.swmansion.reactnativebottomsheet.BottomSheetCardClipLayout
 import com.swmansion.reactnativebottomsheet.BottomSheetCardShadowView
@@ -117,6 +118,36 @@ internal class Card(
   }
 
   /**
+   * Dims the card while stacked sheets cover it: [color], faded by [opacity], and [overColor],
+   * faded by [overOpacity], drawn over it while a deeper dim fades in. Null clears either.
+   */
+  fun setStackDim(color: Int?, opacity: Float, overColor: Int?, overOpacity: Float) =
+    clipContainer.setDim(
+      color ?: Color.TRANSPARENT,
+      if (color == null) 0f else opacity,
+      overColor ?: Color.TRANSPARENT,
+      if (overColor == null) 0f else overOpacity,
+    )
+
+  // How far the stacked sheets above move the card up, or down when negative, as they push it back.
+  // The card and its shadows move inside the sheet container, whose translation stays the sheet's
+  // position, so in its coordinates, before its scale.
+  private var stackShift = 0f
+
+  fun setStackShift(shift: Float) {
+    if (shift == stackShift) return
+    stackShift = shift
+    clipContainer.translationY = -shift
+    updateCardGeometry()
+  }
+
+  /** The card's left and right edges at a sheet position, in sheet-container coordinates. */
+  fun cardSidesAt(position: Float): Pair<Float, Float> {
+    val span = state.placeCard(cardInsetsAt(position), state.sheetContainer.width.toFloat())
+    return span.left to span.left + span.width
+  }
+
+  /**
    * Keeps the card clip and shadows in step with the sheet, in sheet-container coordinates. For a
    * sheet position (the height of the sheet's top above the host's bottom) at or above the first
    * open detent, the card's bottom stays above the bottom gap and its side gaps blend between
@@ -198,13 +229,20 @@ internal class Card(
     if (split >= shadowTop.edgeBand && shapeHeight >= cardBottom) {
       // Both copies are drawn at the container's height, which only changes with the layout.
       // The join is far enough from both edges that the copies match there.
-      shadowTop.place(cardLeft, cardRight, shapeHeight, 0f, Float.NEGATIVE_INFINITY, split)
+      shadowTop.place(
+        cardLeft,
+        cardRight,
+        shapeHeight,
+        -stackShift,
+        Float.NEGATIVE_INFINITY,
+        split - stackShift,
+      )
       shadowBottom.place(
         cardLeft,
         cardRight,
         shapeHeight,
-        round(cardBottom - shapeHeight),
-        split,
+        round(cardBottom - shapeHeight) - stackShift,
+        split - stackShift,
         Float.POSITIVE_INFINITY,
       )
     } else {
@@ -213,7 +251,7 @@ internal class Card(
         cardLeft,
         cardRight,
         cardBottom,
-        0f,
+        -stackShift,
         Float.NEGATIVE_INFINITY,
         Float.POSITIVE_INFINITY,
       )
@@ -236,11 +274,15 @@ internal class Card(
   }
 
   /** Whether `(x, y)`, in host coordinates, falls on the card as it is drawn. */
-  fun cardContains(x: Float, y: Float): Boolean =
-    clipContainer.cardContains(
-      x - state.sheetContainer.left - state.sheetContainer.translationX,
-      y - state.sheetContainer.top - state.sheetContainer.translationY,
+  fun cardContains(x: Float, y: Float): Boolean {
+    val container = state.sheetContainer
+    val localX = x - container.left - container.translationX - container.pivotX
+    val localY = y - container.top - container.translationY - container.pivotY
+    return clipContainer.cardContains(
+      localX / container.scaleX + container.pivotX,
+      localY / container.scaleY + container.pivotY + stackShift,
     )
+  }
 
   fun layoutSheetChildren(containerWidth: Int, containerHeight: Int) {
     // The clip container keeps the sheet container's full size, so its

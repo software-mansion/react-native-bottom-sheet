@@ -57,6 +57,7 @@ const makeHost = (options: {
     hasLaidOut: true,
     isPanning: false,
     reanchorScrimOpacity: options.reanchorScrimOpacity ?? null,
+    scrimPaint: 1,
     targetIndex: options.targetIndex,
     detents: built.map((d) => d.resolved),
     hostHeight: 900,
@@ -127,5 +128,21 @@ describe('applyScrim', () => {
     });
     applyScrim(host, 960);
     expect(Number(scrimStyle.opacity)).toBe(0);
+  });
+
+  test('fades in with a sheet that has no closed detent', () => {
+    const { host, scrimStyle } = makeHost({
+      detents: [
+        { position: 400, scrimOpacity: 0.8 },
+        { position: 800, scrimOpacity: 1 },
+      ],
+      targetIndex: 1,
+    });
+    applyScrim(host, 0);
+    expect(Number(scrimStyle.opacity)).toBe(0);
+    applyScrim(host, 200);
+    expect(Number(scrimStyle.opacity)).toBeCloseTo(0.4, 5);
+    applyScrim(host, 400);
+    expect(Number(scrimStyle.opacity)).toBeCloseTo(0.8, 5);
   });
 });

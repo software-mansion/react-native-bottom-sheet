@@ -44,6 +44,21 @@ export interface NativeProps extends ViewProps {
   // opens). A higher value raises a window-overlay sheet above the others and
   // ranks it first for Android portal close requests.
   openOrder?: CodegenTypes.Int32;
+  // Whether this modal sheet pushes back the open modal sheets beneath it, as
+  // native iOS sheets do.
+  stacked?: boolean;
+  // How a stacked sheet pushes back the sheets beneath it, nearest first: how
+  // far each one's edge peeks out above the one in front, how far each of its
+  // sides is drawn in, and the color its card is dimmed with. Resolved in JS from the
+  // provider, so a stacked sheet always has at least one level. Nested colors
+  // are not processed by the view config, so JS passes them processed.
+  stackLevels?: ReadonlyArray<
+    Readonly<{
+      peek: CodegenTypes.Double;
+      inset: CodegenTypes.Double;
+      dimColor: ColorValue;
+    }>
+  >;
   // Signal that JS supplied `onCloseRequest`. Native event-handler presence is
   // not otherwise observable, so the hosts use this to decide whether a close
   // request is reported or snaps the sheet to its closed detent.

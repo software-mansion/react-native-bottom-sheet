@@ -3,6 +3,7 @@ import {
   useContext,
   useId,
   useLayoutEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -10,6 +11,11 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { BottomSheetPortalHostView } from './BottomSheetHostViews';
+import {
+  resolveStackLevels,
+  type NativeStackLevel,
+  type StackLevel,
+} from './stackLevels';
 
 type PortalSnapshot = Array<[string, ReactNode]>;
 
@@ -26,6 +32,16 @@ interface PortalContextType {
 }
 
 const PortalContext = createContext<PortalContextType | null>(null);
+
+// The nearest provider's stack levels, resolved. Null when the modal sheets
+// within it don't stack, or outside a provider.
+const StackLevelsContext = createContext<NativeStackLevel[] | null>(null);
+
+/**
+ * How the modal sheets push the sheets beneath them back, from the nearest
+ * `BottomSheetProvider`, or null when they don't stack.
+ */
+export const useStackLevels = () => useContext(StackLevelsContext);
 
 const PortalHost = () => {
   const context = useContext(PortalContext)!;
@@ -70,10 +86,71 @@ const PortalHost = () => {
 export interface BottomSheetProviderProps {
   /** The app content. Modal sheets render above it. */
   children: ReactNode;
+  /**
+   * Stack the modal sheets within this provider, as native iOS sheets do:
+   * a sheet at its tallest detent pushes back the open sheets whose top edge
+   * it covers, scaling each down so its edge peeks out above the one in front
+   * of it. Its other detents leave the sheets beneath in place, and the effect
+   * follows the sheet as it is dragged or settles between its two tallest
+   * detents. `windowOverlay` sheets rendered within the provider stack too;
+   * outside a provider nothing stacks.
+   *
+   * A full-height sheet rests lower by the `peek`s of the levels the open
+   * sheets beneath it take, so their edges show above it (10 points by
+   * default), and as high as any sheet with none beneath it; shorter detents
+   * are unaffected. An explicit `topInset` is respected, and
+   * the sheets beneath are then shifted up as far as their edges need to show.
+   * A sheet's scrim is not painted over the open sheets beneath it, so the
+   * `scrimColor` of the bottommost open sheet dims the background for the
+   * whole stack.
+   *
+   * Only sheets that fill the same area and overlap stack. For screens whose sheets
+   * shouldn't stack, wrap them in a provider without `stacked`: its sheets
+   * are never pushed back, and while one is open, the stacked sheets above it
+   * leave those beneath it alone.
+   *
+   * @default false
+   */
+  stacked?: boolean;
+  /**
+   * How the open modal sheets beneath a sheet are pushed back when the
+   * provider is `stacked`, one entry per sheet shown, nearest first: the
+   * first level is the sheet directly beneath, the next one the sheet under
+   * it. Up to 5 sheets show; sheets deeper than the last level are pushed back
+   * as far as it, so they hide behind it.
+   *
+   * Changing it while sheets are stacked updates them in place.
+   *
+   * By default, as native iOS sheets look, one sheet shows, and the sheets
+   * under it hide behind it, dimmed a little more while a shorter sheet on top
+   * leaves them in view:
+   *
+   * @default [
+   *   { peek: 10, inset: 16, dimColor: 'rgba(0, 0, 0, 0.12)' },
+   *   { peek: 0, inset: 16, dimColor: 'rgba(0, 0, 0, 0.16)' },
+   * ]
+   */
+  stackLevels?: ReadonlyArray<StackLevel>;
 }
 
 /** Provides the portal host required for modal bottom sheets. */
-export const BottomSheetProvider = ({ children }: BottomSheetProviderProps) => {
+export const BottomSheetProvider = ({
+  children,
+  stacked = false,
+  stackLevels,
+}: BottomSheetProviderProps) => {
+  // Keyed by value, so an inline array literal neither re-sends the levels to
+  // every stacked sheet nor repeats the over-limit warning on each render.
+  const stackLevelsKey = JSON.stringify(stackLevels ?? [], (_, value) =>
+    typeof value === 'number' && !Number.isFinite(value) ? String(value) : value
+  );
+  // Levels apply only to a stacked provider, so one that doesn't stack never
+  // validates them.
+  const resolvedLevels = useMemo(
+    () => resolveStackLevels(stacked ? stackLevels : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stacked, stackLevelsKey]
+  );
   const [context] = useState<PortalContextType>(() => {
     const portals = new Map<string, PortalEntry>();
     const subscribers = new Set<() => void>();
@@ -107,8 +184,10 @@ export const BottomSheetProvider = ({ children }: BottomSheetProviderProps) => {
 
   return (
     <PortalContext.Provider value={context}>
-      {children}
-      <PortalHost />
+      <StackLevelsContext.Provider value={stacked ? resolvedLevels : null}>
+        {children}
+        <PortalHost />
+      </StackLevelsContext.Provider>
     </PortalContext.Provider>
   );
 };

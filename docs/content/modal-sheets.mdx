@@ -6,6 +6,7 @@ import {
   CloseRequestExample,
   LazyExample,
   ScrimExample,
+  StackedExample,
   StackingExample,
 } from '@site/src/examples/modal-sheets';
 
@@ -71,6 +72,96 @@ the app, where a portal sheet can receive it (see
 [Presentation ordering](#presentation-ordering)).
 
 <StackingExample />
+
+### Stacked sheets
+
+By default, an open sheet stays where it is when another one opens over it. Set
+`stacked` on `BottomSheetProvider` to have the modal sheets within it push back
+the ones beneath them, as native iOS sheets do: The sheet beneath is scaled
+down, so its top edge peeks out above the new sheet.
+
+```tsx
+<BottomSheetProvider stacked>{/* ... */}</BottomSheetProvider>
+```
+
+<StackedExample />
+
+Every modal sheet within the provider stacks, `windowOverlay` sheets included.
+For screens whose sheets shouldn’t stack, wrap them in their own provider
+without `stacked`: a sheet there is never pushed back, even by a stacked sheet
+from another provider that opens over it. While it is open, it also bounds the
+stack: stacked sheets above it leave those beneath it alone. Outside a provider
+nothing stacks.
+
+Only a sheet’s tallest detent pushes back the open modal sheets beneath it, and
+only those whose top edge it covers. Its other detents leave the sheets beneath
+in place, and the effect follows the top sheet as it is dragged or settles
+between its two tallest detents. With several sheets open, every sheet beneath
+the dragged one moves with it at once, each to its own level, even with a
+shorter sheet between them.
+
+Like a native sheet, a full-height sheet opened over other open sheets in a
+`stacked` provider rests a little lower than the default top inset would let it
+rise, so the edges of the sheets beneath it show above it. With no open sheet
+beneath it, it rises as high as any other sheet. Shorter detents are unaffected.
+With an explicit `topInset`, the sheets beneath are shifted up instead, as far
+as their edges need to show.
+
+### Stack levels
+
+How the sheets beneath look is set with the provider’s `stackLevels`. Each entry
+is one sheet shown beneath the top one, nearest first:
+
+- `peek`: how far its top edge peeks out above the sheet in front of it, in
+  points. Defaults to `10`.
+- `inset`: how far each of its sides is drawn in from where it is on its own, in
+  points. Defaults to `16`.
+- `dimColor`: the color drawn over its card while it’s covered. It fades in as
+  the sheet directly above opens, and deeper sheets darken as far as they are
+  pushed further back. Its alpha is how dark it gets. Defaults to
+  `'rgba(0, 0, 0, 0.12)'`.
+
+Up to 5 sheets show. Sheets deeper than the last level are pushed back as far as
+it, so they hide behind it. A full-height sheet rests lower by the `peek`s of
+the levels the open sheets beneath it take.
+
+Without `stackLevels`, the stack looks as on native iOS: one sheet peeks out with
+the defaults above, and any deeper ones sit right behind it, dimmed by 16%. That
+is the same as a second level of
+`{ peek: 0, dimColor: 'rgba(0, 0, 0, 0.16)' }`. A level like it, which leaves its
+sheet right behind the one in front, darkens the sheet as soon as the sheet above
+opens.
+
+```tsx
+<BottomSheetProvider
+  stacked
+  stackLevels={[
+    { peek: 10, inset: 16, dimColor: 'rgba(0, 0, 0, 0.12)' },
+    { peek: 8, inset: 28, dimColor: 'rgba(0, 0, 0, 0.16)' },
+  ]}
+>
+  {/* ... */}
+</BottomSheetProvider>
+```
+
+The library doesn’t switch colors with the appearance. To dim differently in
+dark mode, pass a dynamic color (`PlatformColor`, `DynamicColorIOS`) or pick one
+with `useColorScheme()`, as with `scrimColor`. Changing `stackLevels` while
+sheets are stacked updates them in place.
+
+A stacked sheet’s scrim isn’t painted over the open sheets beneath it, so the
+`scrimColor` of the bottommost open sheet dims the background for the whole
+stack, once however many sheets are open. Like on any modal sheet, it is
+transparent by default, so set [`scrimColor`](#scrim) on every sheet that can
+open first; native iOS sheets dim by `'rgba(0, 0, 0, 0.2)'`, or 48% black in
+dark appearance. The scrim and the covered cards’ `dimColor` are separate, as
+with native sheets: the scrim sits under the whole stack and never over a card.
+A tap above a stacked sheet still closes it, as on its own.
+
+Only sheets that fill the same area stack: a `windowOverlay` sheet stacks over a
+portal sheet when `BottomSheetProvider` spans the window. Sheets that
+`maxWidth` and `placement` put side by side don’t stack, as neither covers the
+other.
 
 ## Scrim
 

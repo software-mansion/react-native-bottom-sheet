@@ -2,7 +2,9 @@ package com.swmansion.reactnativebottomsheet
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
@@ -59,6 +61,16 @@ internal class BottomSheetCardClipLayout(context: Context) :
   }
 
   private var clipMode = ClipMode.NONE
+
+  /** Dims the card while stacked sheets cover it, drawn over the surface and content. */
+  private val dimPaint = Paint().apply { color = Color.TRANSPARENT }
+  private var dimColor = Color.TRANSPARENT
+  private var dimOpacity = 0f
+
+  /** A second dim drawn over the first while a deeper stacked sheet's dim fades in. */
+  private val overDimPaint = Paint().apply { color = Color.TRANSPARENT }
+  private var overDimColor = Color.TRANSPARENT
+  private var overDimOpacity = 0f
 
   override val pointerEvents: PointerEvents = PointerEvents.BOX_NONE
 
@@ -159,6 +171,30 @@ internal class BottomSheetCardClipLayout(context: Context) :
     if (clipMode == ClipMode.CANVAS_PATH) invalidate()
   }
 
+  /**
+   * Dims the card with [color], its alpha faded by [opacity], in 0-1, and over it [overColor],
+   * faded by [overOpacity].
+   */
+  fun setDim(color: Int, opacity: Float, overColor: Int, overOpacity: Float) {
+    if (
+      color == dimColor &&
+        opacity == dimOpacity &&
+        overColor == overDimColor &&
+        overOpacity == overDimOpacity
+    ) {
+      return
+    }
+    dimColor = color
+    dimOpacity = opacity
+    dimPaint.color = color
+    dimPaint.alpha = (Color.alpha(color) * opacity).toInt().coerceIn(0, 255)
+    overDimColor = overColor
+    overDimOpacity = overOpacity
+    overDimPaint.color = overColor
+    overDimPaint.alpha = (Color.alpha(overColor) * overOpacity).toInt().coerceIn(0, 255)
+    invalidate()
+  }
+
   /** The elevation shadow, cast from the card's outline, in px. */
   fun setCardElevation(value: Float) {
     if (value == elevation) return
@@ -239,6 +275,9 @@ internal class BottomSheetCardClipLayout(context: Context) :
     val saveCount = canvas.save()
     if (clipMode == ClipMode.CANVAS_PATH) canvas.clipPath(buildCardPath())
     super.dispatchDraw(canvas)
+    // Inside the clip, so it is cut to the card's corners as the content is.
+    if (dimPaint.alpha > 0) canvas.drawRect(cardRect, dimPaint)
+    if (overDimPaint.alpha > 0) canvas.drawRect(cardRect, overDimPaint)
     canvas.restoreToCount(saveCount)
   }
 

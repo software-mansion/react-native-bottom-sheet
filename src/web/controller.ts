@@ -11,22 +11,26 @@ import {
   areRawDetentsEqual,
   areResolvedDetentsEqual,
   areShadowsEqual,
+  cardSpan,
   contentRegionHeight,
   isInvalidContentDetentTarget,
   resolveDetentSpecs,
   surfaceOverflow,
+  tallestDrop,
 } from './detents';
-import { clamp, readSafeAreaTop } from './dom';
+import { clamp, processedColorToCss, readSafeAreaTop } from './dom';
 import { SheetGestures } from './gestures';
 import { applyScrim, detentIndex } from './scrim';
 import { ScrollMomentum } from './scrollCoordination';
 import { SheetSnapping } from './snapping';
+import { applyStacks, setStackRegistration, updateStacks } from './stacking';
 import type {
   BottomSheetWebCallbacks,
   BottomSheetWebConfig,
   BottomSheetWebElements,
   RawDetent,
   ResolvedDetent,
+  WebStackLevel,
 } from './types';
 
 // The web counterpart of `BottomSheetHostingView.swift` and
@@ -64,6 +68,14 @@ export class BottomSheetWebController {
   private lastAppliedHostHeight = NaN;
   private appliedSurfaceOverflow = 0;
   translateY = 0;
+  hostRect: DOMRect | null = null;
+  isHostShown = false;
+  /** The move and scale that push the sheet back, after its translation. */
+  private stackTransform = '';
+  /** How much lower a stacked sheet's card stops; see `setStackDrop`. */
+  stackDrop = 0;
+  /** How much of the scrim is painted; see `setScrimPaint`. */
+  scrimPaint = 1;
   lastReportedError: string | null = null;
 
   reanchorScrimOpacity: number | null = null;
@@ -119,6 +131,7 @@ export class BottomSheetWebController {
     scrim.addEventListener('click', this.handleScrimPress);
     // Screen readers activate the button with a click.
     elements.scrimDismiss.addEventListener('click', this.handleScrimPress);
+    setStackRegistration(this, true);
   }
 
   detach() {
@@ -138,6 +151,7 @@ export class BottomSheetWebController {
     }
     this.gestures.reset();
     setCloseRequestRegistration(this, false);
+    setStackRegistration(this, false);
     this.elements = null;
   }
 
@@ -165,6 +179,14 @@ export class BottomSheetWebController {
   private applyConfig(config: BottomSheetWebConfig) {
     const previous = this.config;
     this.config = config;
+    // Until the stack is first applied, a sheet that starts stacking stops as
+    // low as with one sheet beneath, so one that opens over an open sheet
+    // doesn't open taller and then settle lower. The stack corrects it.
+    if (!config.stacked) {
+      this.stackDrop = 0;
+    } else if (previous?.stacked !== true) {
+      this.stackDrop = config.stackLevels[0]?.peek ?? 10;
+    }
     if (previous !== null && config.openOrder > previous.openOrder) {
       raiseCloseRequestRegistration(this);
     }
@@ -201,6 +223,8 @@ export class BottomSheetWebController {
     }
     this.updateScrim();
     this.updateCloseRequestRegistration();
+    // The open order and `stacked` shape the stack without the sheet moving.
+    applyStacks();
   }
 
   emit(event: (callbacks: BottomSheetWebCallbacks) => void) {
@@ -305,15 +329,19 @@ export class BottomSheetWebController {
     if (elements === null || this.config === null) return;
     const { host, container, content } = elements;
     const hostHeight = host.clientHeight;
-    if (hostHeight <= 0 || host.clientWidth <= 0) return;
+    const isHostShown = hostHeight > 0 && host.clientWidth > 0;
+    if (isHostShown !== this.isHostShown) {
+      this.isHostShown = isHostShown;
+      // Once the layout below has placed the sheet.
+      queueMicrotask(applyStacks);
+    }
+    if (!isHostShown) return;
 
     this.hostHeight = hostHeight;
     // The part of the top safe-area inset that overlaps the host: the default
     // top inset.
-    this.statusBarOverlap = Math.max(
-      0,
-      readSafeAreaTop() - host.getBoundingClientRect().top
-    );
+    this.hostRect = host.getBoundingClientRect();
+    this.statusBarOverlap = Math.max(0, readSafeAreaTop() - this.hostRect.top);
     container.style.height = `${hostHeight}px`;
     content.style.height = `${contentRegionHeight(this)}px`;
     // `offsetLeft` ignores the transform the card puts on the content.
@@ -471,9 +499,82 @@ export class BottomSheetWebController {
     this.translateY = ty;
     const container = this.elements?.container;
     if (container) {
-      container.style.transform = `translate3d(0px, ${ty}px, 0px)`;
+      container.style.transform = `translate3d(0px, ${ty}px, 0px)${this.stackTransform}`;
     }
     this.card.updateCardClip();
+    // A sheet this one covers follows it in the same frame.
+    updateStacks();
+  }
+
+  // MARK: Stacking
+
+  get columnSides() {
+    const hostLeft = this.hostRect?.left ?? 0;
+    const span = cardSpan(
+      this,
+      { insetLeft: 0, insetRight: 0 },
+      this.hostRect?.width ?? 0
+    );
+    const left = hostLeft + span.left;
+    return { left, right: left + span.width };
+  }
+
+  cardSides(position: number) {
+    return this.card.cardSides(position);
+  }
+
+  setStackDim(
+    color: WebStackLevel['dimColor'] | null,
+    opacity: number,
+    overColor: WebStackLevel['dimColor'] | null = null,
+    overOpacity = 0
+  ) {
+    const dim = this.elements?.stackDim;
+    const over = this.elements?.stackDimOver;
+    if (!dim || !over) return;
+    if (color !== null) dim.style.backgroundColor = processedColorToCss(color);
+    dim.style.opacity = String(color === null ? 0 : opacity);
+    if (overColor !== null) {
+      over.style.backgroundColor = processedColorToCss(overColor);
+    }
+    over.style.opacity = String(overColor === null ? 0 : overOpacity);
+  }
+
+  get tallestDrop() {
+    return tallestDrop(this);
+  }
+
+  setStackDrop(drop: number) {
+    if (drop === this.stackDrop) return;
+    this.stackDrop = drop;
+    // The tallest a stacked card gets depends on it.
+    if (this.hasLaidOut) this.layout();
+  }
+
+  setScrimPaint(opacity: number) {
+    if (opacity === this.scrimPaint) return;
+    this.scrimPaint = opacity;
+    this.updateScrim();
+  }
+
+  setStackTransform(
+    transform: { scale: number; originX: number; shift: number } | null
+  ) {
+    const container = this.elements?.container;
+    // The container's top is the card's, so scaling about a point on it keeps
+    // the top in place, and the shift then moves it.
+    const stackTransform =
+      transform === null
+        ? ''
+        : ` translate3d(0px, ${-transform.shift}px, 0px) scale(${transform.scale})`;
+    if (container && transform !== null) {
+      container.style.transformOrigin = `${transform.originX}px 0px`;
+    }
+    if (stackTransform === this.stackTransform) return;
+    this.stackTransform = stackTransform;
+    if (container) {
+      container.style.transform = `translate3d(0px, ${this.translateY}px, 0px)${stackTransform}`;
+    }
   }
 
   private setDetentIndex(newIndex: number) {

@@ -222,6 +222,13 @@ export class SheetCard {
     };
   }
 
+  /** The card's left and right edges at a sheet position. */
+  cardSides(position: number) {
+    const width = this.host.elements?.host.clientWidth ?? 0;
+    const span = cardSpan(this.host, this.cardInsets(position), width);
+    return { left: span.left, right: span.left + span.width };
+  }
+
   /** Whether the card is cut out of the surface: rounded, or keeping gaps. */
   private clipsToCard() {
     return (

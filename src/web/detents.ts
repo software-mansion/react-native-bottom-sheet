@@ -25,16 +25,19 @@ type CardLayoutHost = Readonly<{
 export type DetentsHost = {
   readonly elements: BottomSheetWebElements | null;
   readonly rawDetents: ReadonlyArray<RawDetent>;
+  readonly config: BottomSheetWebConfig | null;
   readonly hostHeight: number;
   readonly statusBarOverlap: number;
   readonly widestCardInsets: SideInsets;
+  /** How much lower a stacked sheet's card stops below the default top inset. */
+  readonly stackDrop: number;
   lastReportedError: string | null;
   emit(event: (callbacks: BottomSheetWebCallbacks) => void): void;
 };
 
 /**
- * The tallest the card can be at a detent: the host's height, less the detent's
- * top and bottom insets. Percentages resolve against it, so `100%` fits.
+ * The space a detent's insets leave the card: the host's height, less its top
+ * and bottom insets. Percentages resolve against it, so `100%` fits.
  */
 const availableCardHeight = (
   spec: RawDetent,
@@ -49,6 +52,47 @@ const availableCardHeight = (
   );
 
 /**
+ * The tallest the card may get at a detent: the `available` height, less the
+ * stack's drop for a stacked sheet on the default top inset. Its card then
+ * stops below the edges of the sheets it covers, as native iOS sheets do,
+ * while its percentages still match those of the sheets beneath.
+ */
+const tallestCardHeight = (
+  host: DetentsHost,
+  spec: RawDetent,
+  available: number
+) =>
+  host.config?.stacked === true && spec.usesStatusBarTopInset
+    ? Math.max(0, available - host.stackDrop)
+    : available;
+
+/**
+ * How much lower the stack's drop makes the tallest detent rest, or null when
+ * it doesn't reach the height the drop caps.
+ */
+export const tallestDrop = (
+  host: DetentsHost & { readonly detents: ReadonlyArray<ResolvedDetent> }
+) => {
+  const spec = host.rawDetents[host.rawDetents.length - 1];
+  const tallest = host.detents[host.detents.length - 1];
+  if (
+    spec === undefined ||
+    tallest === undefined ||
+    host.config?.stacked !== true ||
+    !spec.usesStatusBarTopInset
+  ) {
+    return null;
+  }
+  const available = availableCardHeight(
+    spec,
+    host.hostHeight,
+    host.statusBarOverlap
+  );
+  const cap = tallestCardHeight(host, spec, available) + spec.insetBottom;
+  return tallest.position >= cap - 0.5 ? host.stackDrop : null;
+};
+
+/**
  * The tallest the card gets at a detent. A `content` detent is bounded by the
  * space its insets leave alone, since it is measured from the content region.
  */
@@ -58,6 +102,7 @@ const cardHeightBound = (host: DetentsHost, spec: RawDetent) => {
     host.hostHeight,
     host.statusBarOverlap
   );
+  const tallest = tallestCardHeight(host, spec, available);
   let bound: number;
   switch (spec.kind) {
     case 'points':
@@ -67,9 +112,9 @@ const cardHeightBound = (host: DetentsHost, spec: RawDetent) => {
       bound = available * spec.value;
       break;
     default:
-      bound = available;
+      bound = tallest;
   }
-  return clamp(bound, 0, available);
+  return clamp(bound, 0, tallest);
 };
 
 /**
@@ -203,7 +248,11 @@ export const resolveDetentSpecs = (
             ? measuredContentHeight * contentScale(host, spec)
             : null) ?? unresolvedContentDetentHeight(host, index, maxHeight);
     }
-    const resolvedHeight = clamp(height, 0, available);
+    const resolvedHeight = clamp(
+      height,
+      0,
+      tallestCardHeight(host, spec, available)
+    );
     const position = resolvedHeight > 0 ? resolvedHeight + spec.insetBottom : 0;
     const previous = resolved[resolved.length - 1];
     if (previous !== undefined && position < previous.position) {
@@ -242,7 +291,7 @@ const unresolvedContentDetentHeight = (
     const height = spec.kind === 'points' ? spec.value : available * spec.value;
     // Whatever its inset, this detent must not rise above the next one's top.
     return (
-      clamp(height, 0, available) +
+      clamp(height, 0, tallestCardHeight(host, spec, available)) +
       spec.insetBottom -
       host.rawDetents[index]!.insetBottom
     );

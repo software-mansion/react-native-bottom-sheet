@@ -145,14 +145,18 @@ extension BottomSheetHostingView {
 
   /// Interpolates a per-detent value (one per detent, by index) by the sheet
   /// position, using each detent's resolved position as the breakpoint.
-  private func interpolate(forPosition position: CGFloat, values: [CGFloat]) -> CGFloat {
+  func interpolate(forPosition position: CGFloat, values: [CGFloat]) -> CGFloat {
     let pairs = zip(detentSpecs.map(\.position), values)
       .map { (position: $0, value: $1) }
       .sorted { $0.position < $1.position }
 
     guard let first = pairs.first, let last = pairs.last else { return 0 }
     if position <= first.position {
-      return first.value
+      // Below an open first detent the value fades to 0, so a sheet without a
+      // closed detent takes it on as it animates in.
+      return first.position > 0
+        ? first.value * max(0, position / first.position)
+        : first.value
     }
     if position >= last.position {
       return last.value

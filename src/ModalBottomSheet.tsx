@@ -53,13 +53,16 @@ export interface ModalBottomSheetProps extends Omit<
    *
    * No `BottomSheetProvider` is required in this mode. The sheet sizes relative
    * to the window, so it can be colocated with the trigger even when that trigger
-   * lives inside a narrow or otherwise non-full-size view.
+   * lives inside a narrow or otherwise non-full-size view. It stacks only when
+   * rendered within a provider that sets `stacked`.
    *
    * @default false
    */
   windowOverlay?: boolean;
   /**
-   * Scrim color shown behind the modal sheet.
+   * Scrim color shown behind the modal sheet. In a provider that sets
+   * `stacked`, the bottommost open sheet's dims the background for the whole
+   * stack.
    *
    * @default 'transparent'
    */

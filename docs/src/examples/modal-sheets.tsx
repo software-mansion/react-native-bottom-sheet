@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import {
+  BottomSheetProvider,
+  type StackLevel,
+} from '@swmansion/react-native-bottom-sheet';
 
 import {
+  ControlButton,
   ControlGroup,
+  ControlRow,
   EventLog,
   Example,
   Hint,
@@ -291,6 +297,237 @@ export const StackingExample = interactiveExample(
     );
   },
   { height: 420 }
+);
+
+const STACK_SHEETS = [
+  { name: 'A', tint: 'var(--example-tint-blue)' },
+  { name: 'B', tint: 'var(--example-tint-green)' },
+  { name: 'C', tint: 'var(--example-tint-purple)' },
+  { name: 'D', tint: 'var(--example-tint-blue)' },
+];
+
+const STACK_DETENTS = [0, '50%', '100%'] as const;
+const FULL = STACK_DETENTS.length - 1;
+
+interface EditableLevel {
+  peek: number;
+  inset: number;
+  /** The alpha of the black `dimColor`. */
+  dim: number;
+}
+
+// The first is what native iOS sheets use; each deeper one steps further back.
+const INITIAL_STACK_LEVELS: EditableLevel[] = [
+  { peek: 10, inset: 16, dim: 0.12 },
+  { peek: 8, inset: 32, dim: 0.2 },
+  { peek: 6, inset: 48, dim: 0.28 },
+];
+
+const INITIAL_LEVEL_COUNT = 2;
+
+const LEVEL_ORDINALS = ['1st', '2nd', '3rd'];
+
+const toStackLevel = ({
+  peek,
+  inset,
+  dim,
+}: EditableLevel): StackLevel => ({
+  peek,
+  inset,
+  dimColor: `rgba(0, 0, 0, ${dim})`,
+});
+
+export const StackedExample = interactiveExample(
+  () => {
+    const [stacked, setStacked] = useState(true);
+    const [tinted, setTinted] = useState(true);
+    const [indices, setIndices] = useState([FULL, FULL, FULL, 0]);
+    const [levels, setLevels] = useState(INITIAL_STACK_LEVELS);
+    const [levelCount, setLevelCount] = useState(INITIAL_LEVEL_COUNT);
+    const [editing, setEditing] = useState(0);
+
+    const openCount = indices.filter((index) => index > 0).length;
+    // Opens the first `count` sheets, keeping the detent of any already open.
+    const openSheets = (count: number) =>
+      setIndices((current) =>
+        current.map((index, sheet) => (sheet < count ? index || FULL : 0))
+      );
+    const setIndex = (sheet: number, index: number) =>
+      setIndices((current) =>
+        current.map((value, other) => (other === sheet ? index : value))
+      );
+
+    const shown = levels.slice(0, levelCount);
+    const level = levels[Math.min(editing, levelCount - 1)]!;
+    const editLevel = (change: Partial<EditableLevel>) =>
+      setLevels((current) =>
+        current.map((value, index) =>
+          index === Math.min(editing, levelCount - 1)
+            ? { ...value, ...change }
+            : value
+        )
+      );
+
+    return (
+      <Example
+        stage={
+          // A provider of its own, so only this example's sheets stack.
+          <BottomSheetProvider
+            stacked={stacked}
+            stackLevels={shown.map(toStackLevel)}
+          >
+            <StageContent>
+              <StageButton
+                label="Open sheet A"
+                onPress={() => setIndex(0, FULL)}
+              />
+            </StageContent>
+            {STACK_SHEETS.map(({ name, tint }, sheet) => {
+              const next = STACK_SHEETS[sheet + 1];
+              return (
+                <StageSheet
+                  key={name}
+                  detents={[...STACK_DETENTS]}
+                  index={indices[sheet]!}
+                  onIndexChange={(index) => setIndex(sheet, index)}
+                  scrimColor="rgba(0, 0, 0, 0.2)"
+                  surfaceColor={tinted ? tint : undefined}
+                >
+                  <View style={{ flex: 1 }}>
+                    <SheetBody title={`Sheet ${name}`}>
+                      {next === undefined ? (
+                        <SheetText>
+                          Drag me to the middle detent: every sheet beneath
+                          moves forward at once.
+                        </SheetText>
+                      ) : (
+                        <StageButton
+                          secondary
+                          label={`Open sheet ${next.name}`}
+                          onPress={() => setIndex(sheet + 1, FULL)}
+                        />
+                      )}
+                    </SheetBody>
+                    {next === undefined && (
+                      <PeekingCat active={indices[sheet]! > 0} />
+                    )}
+                  </View>
+                </StageSheet>
+              );
+            })}
+          </BottomSheetProvider>
+        }
+        controls={
+          <>
+            <ControlGroup>
+              <ControlRow>
+                <Toggle label="stacked" value={stacked} onChange={setStacked} />
+                <Toggle
+                  label="Tinted sheets"
+                  value={tinted}
+                  onChange={setTinted}
+                />
+              </ControlRow>
+              <Segmented
+                label="Open sheets"
+                options={STACK_SHEETS.map((_, sheet) => ({
+                  value: sheet + 1,
+                  label: String(sheet + 1),
+                }))}
+                value={openCount}
+                onChange={openSheets}
+              />
+              <ControlRow>
+                <Segmented
+                  label="stackLevels"
+                  options={LEVEL_ORDINALS.map((_, index) => ({
+                    value: index + 1,
+                    label: String(index + 1),
+                  }))}
+                  value={levelCount}
+                  onChange={(count) => {
+                    setLevelCount(count);
+                    setEditing((current) => Math.min(current, count - 1));
+                  }}
+                />
+                <Segmented
+                  label="Edit level"
+                  options={shown.map((_, index) => ({
+                    value: index,
+                    label: LEVEL_ORDINALS[index]!,
+                  }))}
+                  value={Math.min(editing, levelCount - 1)}
+                  onChange={setEditing}
+                />
+              </ControlRow>
+              <ControlRow>
+                <Slider
+                  label="peek"
+                  min={0}
+                  max={24}
+                  value={level.peek}
+                  formatValue={(value) => `${Math.round(value)} pt`}
+                  onChange={(value) => editLevel({ peek: Math.round(value) })}
+                />
+                <Slider
+                  label="inset"
+                  min={0}
+                  max={60}
+                  value={level.inset}
+                  formatValue={(value) => `${Math.round(value)} pt`}
+                  onChange={(value) =>
+                    editLevel({ inset: Math.round(value) })
+                  }
+                />
+              </ControlRow>
+              <ControlRow>
+                <Slider
+                  label="dimColor alpha"
+                  min={0}
+                  max={0.5}
+                  value={level.dim}
+                  onChange={(value) =>
+                    editLevel({ dim: Math.round(value * 100) / 100 })
+                  }
+                />
+                <ControlButton
+                  label="Reset to defaults"
+                  disabled={
+                    levels === INITIAL_STACK_LEVELS &&
+                    levelCount === INITIAL_LEVEL_COUNT
+                  }
+                  onClick={() => {
+                    setLevels(INITIAL_STACK_LEVELS);
+                    setLevelCount(INITIAL_LEVEL_COUNT);
+                    setEditing(0);
+                  }}
+                />
+              </ControlRow>
+            </ControlGroup>
+          </>
+        }
+        code={`<BottomSheetProvider${stacked ? '\n  stacked' : ''}
+  stackLevels={[
+${shown
+  .map(
+    ({ peek, inset, dim }) =>
+      `    { peek: ${peek}, inset: ${inset}, dimColor: 'rgba(0, 0, 0, ${dim})' },`
+  )
+  .join('\n')}
+  ]}
+>
+  <ModalBottomSheet detents={[0, '50%', '100%']} index={a} onIndexChange={setA}>
+    {/* Sheet A */}
+  </ModalBottomSheet>
+  <ModalBottomSheet detents={[0, '50%', '100%']} index={b} onIndexChange={setB}>
+    {/* Sheet B */}
+  </ModalBottomSheet>
+  {/* ... */}
+</BottomSheetProvider>;`}
+      />
+    );
+  },
+  { height: 400 }
 );
 
 export const CloseRequestExample = interactiveExample(

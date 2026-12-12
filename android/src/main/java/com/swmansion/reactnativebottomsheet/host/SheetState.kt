@@ -76,11 +76,18 @@ internal class SheetState(val hostView: ViewGroup, val sheetContainer: BottomShe
   // from the height.
   var lastAppliedMaxDetentHeight = Float.NaN
 
-  // The default top inset: the part of the window's top (status bar / display
-  // cutout) inset that actually overlaps this view. Measured from real window
-  // geometry in every mode — inline, portal, and overlay — so no JS-estimated
-  // dimensions are involved.
+  // The part of the window's top (status bar / display cutout) inset that
+  // actually overlaps this view. Measured from real window geometry in every
+  // mode — inline, portal, and overlay — so no JS-estimated dimensions are
+  // involved.
   var statusBarOverlapPx = 0f
+
+  // Whether this modal sheet pushes back the open modal sheets beneath it.
+  var stacked = false
+
+  // How much lower a stacked sheet's card stops below the default top inset, in px: the peeks of
+  // the sheets beneath it, so their edges show. Kept by the stack.
+  var stackDrop = 0f
 
   val closedIndex: Int?
     get() = detentSpecs.indexOfFirst { it.position == 0f }.takeIf { it >= 0 }
@@ -136,13 +143,38 @@ internal class SheetState(val hostView: ViewGroup, val sheetContainer: BottomShe
       widestCardInsets.left
     }
 
-  // The tallest the card can be at a detent: the host's height, less the detent's top and bottom
-  // insets. Percentages resolve against it, so `100%` fits.
+  // The space a detent's insets leave the card: the host's height, less its top and bottom insets.
+  // Percentages resolve against it, so `100%` fits.
   fun availableCardHeight(spec: RawDetentSpec): Float =
     (height - (spec.insets.top ?: statusBarOverlapPx) - spec.insets.bottom).coerceAtLeast(0f)
 
+  // The tallest the card may get at a detent: the available height, less the stack's drop for a
+  // stacked sheet on the default top inset. Its card then stops below the edges of the sheets it
+  // covers, as native iOS sheets do, while its percentages still match those of the sheet beneath.
+  fun tallestCardHeight(spec: RawDetentSpec): Float {
+    val available = availableCardHeight(spec)
+    return if (stacked && spec.insets.top == null) {
+      (available - stackDrop).coerceAtLeast(0f)
+    } else {
+      available
+    }
+  }
+
+  // How much lower the stack's drop makes the tallest detent rest, or null when it doesn't reach
+  // the
+  // height the drop caps.
+  val tallestDrop: Float?
+    get() {
+      val spec = rawDetentSpecs.lastOrNull() ?: return null
+      val tallest = detentSpecs.lastOrNull() ?: return null
+      if (!stacked || spec.insets.top != null) return null
+      val cap = tallestCardHeight(spec) + spec.insets.bottom
+      return if (tallest.position >= cap - 0.5f) stackDrop else null
+    }
+
   // Interpolates a per-detent value (one per detent, by index) by the sheet
-  // position, using each detent's resolved position as the breakpoint.
+  // position, using each detent's resolved position as the breakpoint. Below an open first detent
+  // the value fades to 0, so a sheet without a closed detent takes it on as it animates in.
   fun interpolateAtPosition(position: Float, values: List<Float>): Float {
     if (detentSpecs.isEmpty()) return 0f
     val pairs =
@@ -150,7 +182,10 @@ internal class SheetState(val hostView: ViewGroup, val sheetContainer: BottomShe
 
     val first = pairs.first()
     val last = pairs.last()
-    if (position <= first.first) return first.second
+    if (position <= first.first) {
+      return if (first.first > 0f) first.second * (position / first.first).coerceIn(0f, 1f)
+      else first.second
+    }
     if (position >= last.first) return last.second
 
     for (i in 1 until pairs.size) {

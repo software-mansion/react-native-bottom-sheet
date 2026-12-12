@@ -22,6 +22,8 @@ import com.swmansion.reactnativebottomsheet.host.ScrollCoordination
 import com.swmansion.reactnativebottomsheet.host.SheetHost
 import com.swmansion.reactnativebottomsheet.host.SheetState
 import com.swmansion.reactnativebottomsheet.host.Snapping
+import com.swmansion.reactnativebottomsheet.host.StackLevel
+import com.swmansion.reactnativebottomsheet.host.Stacking
 
 interface BottomSheetViewListener {
   fun onIndexChange(index: Int)
@@ -81,6 +83,38 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
       updateInteractionState()
     }
 
+  /** Whether this modal sheet pushes back the open modal sheet beneath it. */
+  var stacked: Boolean
+    get() = stacking.stacked
+    set(value) {
+      if (stacking.stacked == value) return
+      stacking.stacked = value
+      refreshTallestCardHeight()
+    }
+
+  /** How this stacked sheet pushes back the sheets beneath it, nearest first, in dp. */
+  internal fun setStackLevels(levels: List<StackLevel>) {
+    stacking.levels = levels
+  }
+
+  // Being stacked, and the stack's drop, change how tall the card may get, which bounds the content
+  // region and the detents: republish the region's inset, then re-resolve the detents, as a detents
+  // change does.
+  private fun refreshTallestCardHeight() {
+    contentRegion.recomputeNativeGeometry()
+    detents.refreshDetentsFromLayout()
+  }
+
+  /** When the sheet last opened, relative to other sheets. */
+  fun setOpenOrder(value: Int) {
+    stacking.openOrder = value
+  }
+
+  /** Whether the sheet is presented in the window overlay, above portal sheets. */
+  fun setWindowOverlay(value: Boolean) {
+    stacking.windowOverlay = value
+  }
+
   var scrollExpandCoordination: Int
     get() = state.scrollExpandCoordination
     set(value) {
@@ -124,6 +158,7 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
   private val scrim = Scrim(state)
   private val card = Card(state, clipContainer, scrim)
   private val cardTouchSensor = BottomSheetCardTouchSensor(context, card::onTouchTargeting)
+  private val stacking = Stacking(state, card, scrim, ::refreshTallestCardHeight)
 
   private var hasPerformedHostLayoutSinceAttach = false
   private val closeRequestPresentationTracker = CloseRequestPresentationTracker()
@@ -294,6 +329,7 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
     if (detents.pendingInitialContentDetentSnap) {
       detents.observePendingInitialContentDetent()
     }
+    stacking.attach()
   }
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -307,6 +343,12 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
     return super.onApplyWindowInsets(insets)
   }
 
+  override fun onVisibilityAggregated(isVisible: Boolean) {
+    super.onVisibilityAggregated(isVisible)
+    // Sheets in a screen that is hidden don't stack with those on one that shows.
+    Stacking.updateAll()
+  }
+
   override fun onDetachedFromWindow() {
     removeCallbacks(ensureHostLayoutAfterAttach)
     hasPerformedHostLayoutSinceAttach = false
@@ -315,6 +357,7 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
     // references so a later re-attach registers on the new live observer.
     detents.removePendingInitialContentDetentObserver()
     state.scrollIndicators.releaseAll()
+    stacking.detach()
     super.onDetachedFromWindow()
   }
 
@@ -382,6 +425,8 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
     card.updateCardGeometry()
     contentRegion.updateShadowState(sheetContainer.translationY)
     notifyCloseRequestStateChanged()
+    // The host's size and the detents both shape the stack.
+    Stacking.updateAll()
   }
 
   override fun dispatchDraw(canvas: Canvas) {
@@ -649,6 +694,7 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
       card.resetContentTransform(clipContainer.getChildAt(i))
     }
     clipContainer.removeAllViews()
+    stacking.reset()
     stateWrapper = null
     contentRegion.clearShadowOffset()
     card.clearShadowContentTransform()

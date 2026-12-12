@@ -20,6 +20,8 @@ export type ScrimHost = {
   readonly isPanning: boolean;
   readonly reanchorScrimOpacity: number | null;
   readonly targetIndex: number;
+  /** How much of the scrim is painted, while it still takes presses. */
+  readonly scrimPaint: number;
   readonly detents: ResolvedDetent[];
   readonly hostHeight: number;
   /** Whether a scrim press would ask the sheet to close. */
@@ -52,7 +54,7 @@ export const applyScrim = (host: ScrimHost, position: number) => {
     }
   }
   const isVisible = opacity > 0.001;
-  scrim.style.opacity = String(isVisible ? opacity : 0);
+  scrim.style.opacity = String(isVisible ? opacity * host.scrimPaint : 0);
   scrim.style.visibility = isVisible ? 'visible' : 'hidden';
   scrim.style.pointerEvents = isVisible ? 'auto' : 'none';
   applyScrimDismiss(host, position);
@@ -105,7 +107,13 @@ export const detentIndex = (position: number, detents: ResolvedDetent[]) =>
     detents.map((_, index) => index)
   );
 
-const interpolate = (
+/**
+ * Interpolates a per-detent value (one per detent, by index) by the sheet
+ * position, using each detent's resolved position as the breakpoint. Below an
+ * open first detent the value fades to 0, so a sheet without a closed detent
+ * takes it on as it animates in.
+ */
+export const interpolate = (
   position: number,
   detents: ResolvedDetent[],
   values: number[]
@@ -119,7 +127,11 @@ const interpolate = (
   const first = pairs[0];
   const last = pairs[pairs.length - 1];
   if (first === undefined || last === undefined) return 0;
-  if (position <= first.position) return first.value;
+  if (position <= first.position) {
+    return first.position > 0
+      ? first.value * clamp(position / first.position, 0, 1)
+      : first.value;
+  }
   if (position >= last.position) return last.value;
   for (let i = 1; i < pairs.length; i++) {
     const upper = pairs[i]!;

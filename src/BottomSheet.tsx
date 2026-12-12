@@ -21,7 +21,7 @@ import {
   BottomSheetSurfaceView,
 } from './BottomSheetHostViews';
 import type { NativeProps } from './BottomSheetNativeComponent';
-import { Portal } from './BottomSheetProvider';
+import { Portal, useStackLevels } from './BottomSheetProvider';
 import { isLayoutRTL } from './layoutDirection';
 import {
   crowdedInsetsWarning,
@@ -162,8 +162,9 @@ export interface BottomSheetProps {
   /**
    * The minimum space between the card’s top and the host’s top, in points,
    * at every detent. Defaults to the part of the status bar that overlaps the
-   * host, so the card stops below it; pass a lower value, or `0`, to go under
-   * the status bar.
+   * host, so the card stops below it (a modal sheet in a `stacked` provider
+   * stops lower still, so the edges of the sheets beneath it show); pass a lower
+   * value, or `0`, to go under the status bar.
    *
    * @default The part of the status bar that overlaps the host.
    */
@@ -342,6 +343,10 @@ export const BottomSheet = (props: BottomSheetProps) => {
   const resolvedCollapseCoordination =
     typeof coordination === 'string' ? coordination : coordination.collapse;
   const usesWindowOverlay = modal && windowOverlay;
+  // A provider that sets `stacked` stacks every modal sheet within it,
+  // `windowOverlay` ones included.
+  const stackLevels = useStackLevels();
+  const isStacked = modal && stackLevels !== null;
   // All real geometry — the sheet's frame, the content wrapper's bounds, and
   // the default top inset (the overlapping status-bar inset) — is measured
   // natively from the window the sheet actually lives in and flows into the
@@ -517,6 +522,8 @@ export const BottomSheet = (props: BottomSheetProps) => {
           modal={modal}
           windowOverlay={usesWindowOverlay}
           openOrder={openOrder}
+          stacked={isStacked}
+          stackLevels={isStacked ? stackLevels : undefined}
           hasCloseRequestHandler={hasCloseRequestHandler}
           scrollExpandCoordination={
             SCROLL_COORDINATION_LEVEL[resolvedExpandCoordination]
