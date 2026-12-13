@@ -25,6 +25,11 @@ internal class Gestures(
   private var scrimPressed = false
   private var scrimTouchActive = false
 
+  // Whether the touched scrollable was at its start as the touch landed. With initial
+  // coordination at the largest detent, only then does a downward drag go to the sheet: content
+  // that reaches its start mid-drag keeps the drag until the finger lifts.
+  private var scrollableStartedAtStart = true
+
   // How far the drag has gone past the largest detent, before tension.
   private var overdrag = 0f
 
@@ -54,6 +59,7 @@ internal class Gestures(
         state.initialTouchY = event.y
         lastTouchY = event.y
         activePointerId = event.getPointerId(0)
+        scrollableStartedAtStart = scrollCoordination.isScrollViewAtTop()
         scrollCoordination.findScrollableHitAtTouch()?.view?.let(state.scrollIndicators::register)
         scrollCoordination.nestedTouchTarget =
           if (scrollCoordination.hasAnyHandoffCoordination)
@@ -115,7 +121,7 @@ internal class Gestures(
             announceGestureTakeover(event)
             return true
           }
-          if (dy > 0 && scrollCoordination.isScrollViewAtTop()) {
+          if (dy > 0 && scrollableStartedAtStart) {
             lastTouchY = y
             announceGestureTakeover(event)
             return true
