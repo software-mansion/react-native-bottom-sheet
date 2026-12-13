@@ -3,6 +3,7 @@ package com.swmansion.reactnativebottomsheet.host
 import android.graphics.Matrix
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebView
 import android.widget.ScrollView
 import androidx.core.view.NestedScrollingChild
 import androidx.core.view.NestedScrollingParentHelper
@@ -336,11 +337,16 @@ internal class ScrollCoordination(private val state: SheetState, private val sna
           continue
         }
         when (val hit = findScrollableAtPoint(child, childX, childY)) {
-          is TouchHit.Scrollable ->
+          is TouchHit.Scrollable -> {
+            // A scroll view takes vertical drags away from a WebView inside it, such as an ad
+            // banner in a list, so it is the one that scrolls here.
+            val scrollable =
+              if (hit.view is WebView && isVerticallyScrollable(view)) view else hit.view
             return TouchHit.Scrollable(
-              hit.view,
+              scrollable,
               hit.throughHorizontalScroller || isHorizontallyScrollable(view),
             )
+          }
           is TouchHit.Blocked -> {
             childBlocked = true
             childThroughHorizontalScroller = hit.throughHorizontalScroller
