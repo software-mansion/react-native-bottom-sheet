@@ -33,3 +33,18 @@ bun run test:android:instrumented
 
 Instrumentation tests belong in `android/src/androidTest`. Prefer JVM or
 Robolectric coverage when Android framework behavior can be reproduced there.
+
+## iOS host tests
+
+The UIKit host in `ios/HostingView` has XCTest tests in `tests/ios`. The root
+`Package.swift` builds the host on its own for them; the library itself still
+ships through `ReactNativeBottomSheet.podspec`. Run them on an iOS simulator
+with Xcode:
+
+```sh
+bun run test:ios
+```
+
+This picks the first available iPhone simulator. To choose another, set
+`IOS_TEST_DESTINATION` to an `xcodebuild -destination` value, such as
+`platform=iOS Simulator,name=<device name>`.

@@ -42,3 +42,5 @@ android/keystores/debug.keystore
 ios/generated
 android/generated
 nitrogen/
+.build/
+.swiftpm/

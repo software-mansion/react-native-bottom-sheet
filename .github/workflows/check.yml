@@ -34,6 +34,16 @@ jobs:
           cache-provider: basic
       - run: bun run test:android:unit
       - run: bun run test:android:instrumented:assemble
+  ios:
+    name: iOS host tests
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun run test:ios
   android-instrumented:
     name: Android instrumented tests (API ${{ matrix.api-level }})
     needs: check

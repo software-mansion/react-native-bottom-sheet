@@ -42,6 +42,7 @@
     "test:android:instrumented:assemble": "./example/android/gradlew --project-dir example/android :swmansion_react-native-bottom-sheet:assembleDebugAndroidTest",
     "test:android:instrumented": "./example/android/gradlew --project-dir example/android :swmansion_react-native-bottom-sheet:connectedDebugAndroidTest",
     "test:android:unit": "./example/android/gradlew --project-dir example/android :swmansion_react-native-bottom-sheet:testDebugUnitTest",
+    "test:ios": "sh scripts/test-ios.sh",
     "test": "bun test src",
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\""

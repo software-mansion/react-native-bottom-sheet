@@ -24,6 +24,16 @@ struct CardShadow: Equatable {
   let excludesInterior: Bool
 }
 
+/// What places the card horizontally, which a settle's card keyframes are
+/// built against. The heights and insets come from the detents, and changing
+/// those restarts the settle.
+struct CardAnimationGeometry: Equatable {
+  /// The sheet container's width: the host's, at the last layout.
+  let hostWidth: CGFloat
+  let placementBias: CGFloat
+  let maxWidth: CGFloat
+}
+
 /// The continuous ("squircle") corner `CALayer` draws for
 /// `cornerCurve = .continuous`, as three cubic Béziers per corner. The
 /// coefficients scale with the radius and reproduce the layer's rendering to
@@ -360,7 +370,7 @@ extension BottomSheetHostingView {
     }
     applyCardGeometry(forPosition: sheetContainerHeight - sheetContainer.transform.ty)
     if refreshSettle, let cardSettleAnimation {
-      clipContainer.layer.removeAnimation(forKey: Self.cardCornerRadiusAnimationKey)
+      removeCardAnimations()
       addCardAnimations(matching: cardSettleAnimation)
     }
   }
@@ -370,6 +380,10 @@ extension BottomSheetHostingView {
   /// for frame on the render server.
   func addCardAnimations(matching sheetAnimation: CAKeyframeAnimation) {
     cardSettleAnimation = sheetAnimation
+    // Recorded even for a plain card, so a layout that changes the geometry
+    // mid-settle doesn't keep rebuilding, and a card that becomes shaped
+    // mid-settle gets its keyframes.
+    cardAnimationGeometry = currentCardAnimationGeometry
     // An unclipped card without shadows draws nothing that follows its
     // geometry; the model geometry is enough.
     guard isCardShaped || !cardShadows.isEmpty else { return }
@@ -445,6 +459,24 @@ extension BottomSheetHostingView {
     }
   }
 
+  /// Rebuilds the running settle's card keyframes on the same clock when the
+  /// geometry they were built for has changed since.
+  func refreshCardAnimations() {
+    guard let animation = cardSettleAnimation,
+          cardAnimationGeometry != currentCardAnimationGeometry
+    else { return }
+    removeCardAnimations()
+    addCardAnimations(matching: animation)
+  }
+
+  private var currentCardAnimationGeometry: CardAnimationGeometry {
+    CardAnimationGeometry(
+      hostWidth: sheetContainer.bounds.width,
+      placementBias: cardPlacementBias,
+      maxWidth: cardMaxWidth
+    )
+  }
+
   var isContentAnimationStale: Bool {
     guard cardSettleAnimation != nil else { return false }
     return contentAnimationLayouts != currentContentLayouts
@@ -477,8 +509,12 @@ extension BottomSheetHostingView {
 
   func removeSettleAnimations() {
     cardSettleAnimation = nil
-    contentAnimationLayouts = []
     sheetContainer.layer.removeAnimation(forKey: Self.springAnimationKey)
+    removeCardAnimations()
+  }
+
+  private func removeCardAnimations() {
+    contentAnimationLayouts = []
     clipContainer.layer.removeAnimation(forKey: Self.cardBoundsAnimationKey)
     clipContainer.layer.removeAnimation(forKey: Self.cardPositionAnimationKey)
     clipContainer.layer.removeAnimation(forKey: Self.cardCornerRadiusAnimationKey)

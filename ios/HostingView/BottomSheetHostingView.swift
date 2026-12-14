@@ -297,6 +297,9 @@ public final class BottomSheetHostingView: UIView {
   /// The settle animation the card is following, kept so the content's keyframes
   /// can be rebuilt when a layout moves the content mid-settle.
   var cardSettleAnimation: CAKeyframeAnimation?
+  /// The geometry the running card keyframes were built for, so a layout or a
+  /// detents update that changes it mid-settle rebuilds them.
+  var cardAnimationGeometry: CardAnimationGeometry?
   /// The centers and sizes that the running content keyframes were built from.
   var contentAnimationLayouts: [CGRect] = []
 
@@ -466,6 +469,8 @@ public final class BottomSheetHostingView: UIView {
     // presented geometry and the model already holds the target.
     applyCardGeometry(forPosition: maxHeight - sheetContainer.transform.ty)
 
+    refreshCardAnimations()
+
     // Report fresh native geometry so the component layer can push the content
     // wrapper's target size (and the overlay frame) into the shadow tree.
     eventDelegate?.bottomSheetHostingViewDidLayout(self)
@@ -627,6 +632,7 @@ public final class BottomSheetHostingView: UIView {
     if cornerRadiiChanged {
       updateCardShape(refreshSettle: true)
     }
+    refreshCardAnimations()
     // Set once the detents are re-resolved, so the scrim isn’t repainted
     // against the previous ones.
     scrimOpacities = entries.map { CGFloat(truncating: $0["scrimOpacity"] as? NSNumber ?? 1) }
