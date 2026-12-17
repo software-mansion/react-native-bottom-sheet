@@ -232,6 +232,14 @@ export interface BottomSheetProps {
    * use `onSettle`.
    */
   onIndexChange?: (index: number) => void;
+  /**
+   * On iOS and Android, resist dragging an inline sheet below its lowest
+   * reachable open detent. A deliberate pull calls this once on release and
+   * the sheet springs back to its starting detent. Set the controlled index
+   * to the closed detent to confirm dismissal. Requires a draggable zero
+   * detent. Short or cancelled gestures return without calling the handler.
+   */
+  onDismissAttempt?: () => void;
   /** Called when a snap animation settles, including programmatic changes. */
   onSettle?: (index: number) => void;
   /**
@@ -328,7 +336,8 @@ export const BottomSheet = (props: BottomSheetProps) => {
     onIndexChange,
     onSettle,
     onPositionChange,
-    onCloseRequest,
+    onCloseRequest: modalCloseRequest,
+    onDismissAttempt,
     wrapNativeView,
     modal = false,
     windowOverlay = false,
@@ -380,6 +389,7 @@ export const BottomSheet = (props: BottomSheetProps) => {
 
   const selectedNormalizedDetent = normalizedDetents[index]!;
   const isSheetClosed = isNormalizedDetentClosed(selectedNormalizedDetent);
+  const onCloseRequest = modal ? modalCloseRequest : onDismissAttempt;
   const hasCloseRequestHandler = onCloseRequest != null;
   // Whether the sheet is open or still closing. Set during render so a lazy
   // sheet mounts in the same commit as the open index.

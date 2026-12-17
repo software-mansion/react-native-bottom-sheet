@@ -101,6 +101,11 @@ extension BottomSheetHostingView {
     stepSpring(targetTime: link.targetTimestamp + Self.followerPredictionBiasFrames * frameDuration)
   }
 
+  // A critically damped spring settles at approximately ω·t = 8.
+  var settleOmega: CGFloat {
+    8 / CGFloat(settleDuration > 0 ? settleDuration : Self.defaultSettleDuration)
+  }
+
   func snapToIndex(
     _ index: Int,
     velocity: CGFloat,
@@ -109,6 +114,7 @@ extension BottomSheetHostingView {
     preserveScrimOpacity: Bool = false
   ) {
     guard index >= 0, index < detentSpecs.count else { return }
+    if isPanning, index != targetIndex { invalidateDismissDrag() }
     // A newer snap supersedes the one a pan stopped.
     interruptedSpringEmitsSettle = nil
     if emitIndexChange {
@@ -141,12 +147,6 @@ extension BottomSheetHostingView {
     }
     let targetTy = translationY(for: index)
     let distance = targetTy - currentTy
-
-    let settleDuration = self.settleDuration > 0 ? self.settleDuration : Self.defaultSettleDuration
-    // Pick the stiffness so the sheet looks settled (within ~0.5% of target)
-    // right at the duration. For a critically-damped spring that point is
-    // ω·t ≈ 8, so ω = 8 / duration.
-    let settleOmega = 8.0 / CGFloat(settleDuration)
 
     // The spring starts at the release velocity, as native sheets do. A positive ratio heads
     // toward the target; above ω the spring would carry the sheet past it, so stiffen it to the

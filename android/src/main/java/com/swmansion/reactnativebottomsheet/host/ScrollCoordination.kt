@@ -25,6 +25,7 @@ internal class ScrollCoordination(private val state: SheetState, private val sna
   var nestedScrollInProgress = false
   var nestedSheetMoved = false
   var nestedPanSettled = false
+  var releasingTouch = false
 
   val nestedScrollAxes: Int
     get() = nestedScrollingParentHelper.nestedScrollAxes
@@ -46,6 +47,7 @@ internal class ScrollCoordination(private val state: SheetState, private val sna
     state.pendingIndex = null
     state.reanchorScrimOpacity = null
     state.panStartingIndex = state.targetIndex
+    snapping.dismissDrag = null
     val dragDetentSpecs = state.detentSpecs.toList()
     state.activeDragDetentSpecs = dragDetentSpecs
     state.activeDragRange = snapping.snapshotDraggableRange(state.targetIndex, dragDetentSpecs)
@@ -73,9 +75,10 @@ internal class ScrollCoordination(private val state: SheetState, private val sna
     if (type == ViewCompat.TYPE_TOUCH && nestedScrollInProgress) {
       state.isPanning = false
       if (nestedSheetMoved && !nestedPanSettled) {
-        snapping.settleActivePan(0f)
+        snapping.settleActivePan(0f, cancelled = !releasingTouch)
       } else if (!nestedSheetMoved) {
         state.panStartingIndex = null
+        snapping.dismissDrag = null
         state.activeDragRange = null
         state.activeDragDetentSpecs = null
       }
@@ -87,13 +90,16 @@ internal class ScrollCoordination(private val state: SheetState, private val sna
     if (type != ViewCompat.TYPE_TOUCH || dy == 0) return
 
     val normalizedDy = if (nestedTouchInverted) -dy else dy
-    if (
-      normalizedDy > 0 && coordinationLevel(expanding = true) == ScrollCoordinationLevel.HANDOFF
-    ) {
-      consumed[1] += consumeNestedSheetScroll(dy)
+    if (normalizedDy > 0) {
+      if (coordinationLevel(expanding = true) == ScrollCoordinationLevel.HANDOFF) {
+        consumed[1] += consumeNestedSheetScroll(dy)
+      } else {
+        // Unwind the pull before returning the rest to the child, without expanding the sheet.
+        val remaining = snapping.dismissDrag?.distanceToAnchor?.roundToInt() ?: 0
+        if (remaining > 0) consumed[1] += consumeNestedSheetScroll(dy.coerceIn(-remaining, remaining))
+      }
     } else if (
-      normalizedDy < 0 &&
-        coordinationLevel(expanding = false) == ScrollCoordinationLevel.HANDOFF &&
+      coordinationLevel(expanding = false) == ScrollCoordinationLevel.HANDOFF &&
         scrollableAncestorsAreAtStart()
     ) {
       // Consume before native overscroll/RefreshControl while the sheet still
@@ -123,10 +129,15 @@ internal class ScrollCoordination(private val state: SheetState, private val sna
   }
 
   fun onNestedPreFling(target: View, velocityX: Float, velocityY: Float): Boolean {
-    if (!nestedScrollInProgress || !nestedSheetMoved) return false
+    if (!nestedScrollInProgress || !nestedSheetMoved || nestedPanSettled) return false
+    if (snapping.dismissDrag?.invalidated == true) return false
 
     val normalizedVelocityY = if (nestedTouchInverted) -velocityY else velocityY
     if (coordinationLevel(expanding = normalizedVelocityY > 0) != ScrollCoordinationLevel.HANDOFF) {
+      // The child owns the fling, but stop carries no velocity to cancel a reversed pull.
+      if (normalizedVelocityY > 0 && (snapping.dismissDrag?.pull ?: 0f) > 0f) {
+        settleNestedPan(-normalizedVelocityY)
+      }
       return false
     }
     val range = state.activeDragRange ?: snapping.draggableRange(state.panStartingIndex)
@@ -143,10 +154,14 @@ internal class ScrollCoordination(private val state: SheetState, private val sna
       return false
     }
 
+    settleNestedPan(-normalizedVelocityY)
+    return true
+  }
+
+  private fun settleNestedPan(velocity: Float) {
     state.isPanning = false
     nestedPanSettled = true
-    snapping.settleActivePan(-normalizedVelocityY)
-    return true
+    snapping.settleActivePan(velocity)
   }
 
   fun onNestedFling(
@@ -170,14 +185,19 @@ internal class ScrollCoordination(private val state: SheetState, private val sna
 
     beginNestedPanIfNeeded()
     val range = state.activeDragRange ?: previewRange
-    val newTy = (oldTy - normalizedDy).coerceIn(minOf(range.start, oldTy), range.endInclusive)
-    if (newTy == oldTy) return 0
+    val drag = snapping.prepareDismissDrag()
+    if (drag != null && (drag.invalidated || state.panStartingIndex != state.targetIndex)) return 0
+    val before = drag?.inputY ?: oldTy
+    val rawTy = (before - normalizedDy).coerceAtLeast(minOf(range.start, oldTy))
+    val newTy = drag?.move(rawTy) ?: rawTy.coerceAtMost(range.endInclusive)
+    // Report finger travel, including motion absorbed by the resistance, exactly once.
+    val normalizedConsumed = (before - (drag?.inputY ?: newTy)).roundToInt()
+    if (newTy == oldTy && normalizedConsumed == 0) return 0
 
     state.sheetContainer.translationY = newTy
     nestedSheetMoved = true
     snapping.emitPosition()
 
-    val normalizedConsumed = (oldTy - newTy).roundToInt()
     return if (nestedTouchInverted) -normalizedConsumed else normalizedConsumed
   }
 

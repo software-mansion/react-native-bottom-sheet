@@ -8,6 +8,9 @@ import com.facebook.react.uimanager.RootView
 import kotlin.math.abs
 import kotlin.math.min
 
+// A held finger produces no new MOVE samples for VelocityTracker.
+private const val FLICK_SAMPLE_WINDOW_MS = 100L
+
 /** The touch stream: scrim presses, the sheet's own drags, and the takeover from children. */
 internal class Gestures(
   private val state: SheetState,
@@ -21,6 +24,7 @@ internal class Gestures(
 
   // Touch tracking
   private var lastTouchY = 0f
+  private var lastMoveTime = 0L
   private var activePointerId = MotionEvent.INVALID_POINTER_ID
   private var scrimPressed = false
   private var scrimTouchActive = false
@@ -175,40 +179,33 @@ internal class Gestures(
         if (pointerIndex < 0) return true
         val y = event.getY(pointerIndex)
         velocityTracker?.addMovement(event)
-        val dy = y - lastTouchY
-        lastTouchY = y
-
-        val dragRange = state.activeDragRange ?: snapping.draggableRange(state.panStartingIndex)
-        // Past the largest detent the sheet follows with tension and settles back on release.
-        val rawTy =
-          (if (overdrag > 0f) dragRange.start - overdrag else state.sheetContainer.translationY) +
-            dy
-        overdrag = (dragRange.start - rawTy).coerceAtLeast(0f)
-        val newTy =
-          if (overdrag > 0f) {
-            dragRange.start -
-              rubberBand(overdrag, min(OVERDRAG_LIMIT_DP * state.density, dragRange.start))
-          } else {
-            rawTy.coerceAtMost(dragRange.endInclusive)
-          }
-        state.sheetContainer.translationY = newTy
-        snapping.emitPosition()
+        lastMoveTime = event.eventTime
+        movePan(y)
         return true
       }
       MotionEvent.ACTION_UP,
       MotionEvent.ACTION_CANCEL -> {
+        val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
+        val guarded = snapping.dismissDrag != null
+        if (guarded && !cancelled) {
+          val pointer = event.findPointerIndex(activePointerId)
+          if (pointer >= 0 && event.getY(pointer) != lastTouchY) movePan(event.getY(pointer))
+        }
         state.isPanning = false
         overdrag = 0f
-        activePointerId = MotionEvent.INVALID_POINTER_ID
         val velocity =
           velocityTracker?.let { tracker ->
             tracker.computeCurrentVelocity(1000)
-            val v = tracker.yVelocity
+            val v =
+              if (!guarded) tracker.yVelocity
+              else if (cancelled || event.eventTime - lastMoveTime > FLICK_SAMPLE_WINDOW_MS) 0f
+              else tracker.getYVelocity(activePointerId)
             tracker.recycle()
             v
           } ?: 0f
         velocityTracker = null
-        snapping.settleActivePan(velocity)
+        activePointerId = MotionEvent.INVALID_POINTER_ID
+        snapping.settleActivePan(velocity, cancelled)
         return true
       }
       MotionEvent.ACTION_POINTER_UP -> {
@@ -225,12 +222,37 @@ internal class Gestures(
     return null
   }
 
+  private fun movePan(y: Float) {
+    val dy = y - lastTouchY
+    lastTouchY = y
+
+    val dragRange = state.activeDragRange ?: snapping.draggableRange(state.panStartingIndex)
+    val drag = snapping.prepareDismissDrag()
+    if (drag != null && (drag.invalidated || state.panStartingIndex != state.targetIndex)) return
+    val inputTy =
+      if (overdrag > 0f) dragRange.start - overdrag
+      else drag?.inputY ?: state.sheetContainer.translationY
+    val rawTy = inputTy + dy
+    overdrag = (dragRange.start - rawTy).coerceAtLeast(0f)
+    val resistedTy = drag?.move(rawTy) ?: rawTy.coerceAtMost(dragRange.endInclusive)
+    val newTy =
+      if (overdrag > 0f) {
+        dragRange.start -
+          rubberBand(overdrag, min(OVERDRAG_LIMIT_DP * state.density, dragRange.start))
+      } else {
+        resistedTy
+      }
+    state.sheetContainer.translationY = newTy
+    snapping.emitPosition()
+  }
+
   private fun beginPan(event: MotionEvent) {
     state.isPanning = true
     // The user takes control: drop any index retained from props.
     state.pendingIndex = null
     state.reanchorScrimOpacity = null
     state.panStartingIndex = state.targetIndex
+    snapping.dismissDrag = null
     state.activeAnimation?.let {
       it.cancel()
       state.activeAnimation = null
@@ -302,36 +324,4 @@ internal class Gestures(
     scrimPressed = false
     scrimTouchActive = false
   }
-}
-
-// UIScrollView's rubber band: the share of the drag the sheet follows at first.
-private const val RUBBER_BAND_COEFFICIENT = 0.55f
-
-// How far past its largest detent the sheet can lift, as UISheetPresentationController measured
-// on iOS 26.5, whatever the room above the detent.
-internal const val OVERDRAG_LIMIT_DP = 110f
-
-/**
- * How far a drag [over] the sheet's largest detent moves it: UIScrollView's rubber band, which
- * approaches [limit]. Pass at most the room above the detent, so the sheet never lifts off the
- * bottom edge.
- */
-internal fun rubberBand(over: Float, limit: Float): Float =
-  if (limit > 0f) (1f - 1f / (over * RUBBER_BAND_COEFFICIENT / limit + 1f)) * limit else 0f
-
-/** The un-banded drag distance that produces [lift] under [rubberBand]. */
-internal fun inverseRubberBand(lift: Float, limit: Float): Float {
-  if (lift <= 0f || limit <= 0f) return 0f
-  val clamped = min(lift, limit * 0.999f)
-  return (clamped * limit) / (RUBBER_BAND_COEFFICIENT * (limit - clamped))
-}
-
-/**
- * Derivative of [rubberBand] at a given [lift]: scales finger velocity to the sheet's on-screen
- * velocity while overdragged.
- */
-internal fun rubberBandSlope(lift: Float, limit: Float): Float {
-  if (limit <= 0f) return 0f
-  val remaining = (1f - lift / limit).coerceAtLeast(0f)
-  return RUBBER_BAND_COEFFICIENT * remaining * remaining
 }

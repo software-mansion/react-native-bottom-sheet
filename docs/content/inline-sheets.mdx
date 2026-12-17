@@ -37,3 +37,54 @@ should cover. Use `style` to adjust that host view, for example to set its
 `zIndex`.
 
 <InlineSheetExample />
+
+## Confirming a drag to dismiss
+
+On iOS and Android, pass `onDismissAttempt` to keep an inline sheet open while
+the user decides whether to discard edits. The sheet needs a zero detent
+that can be reached by dragging. Other open detents still work as usual.
+
+```tsx
+import { useState } from 'react';
+import { Alert, TextInput } from 'react-native';
+import { BottomSheet } from '@swmansion/react-native-bottom-sheet';
+
+function NoteEditor({ saved }: { saved: string }) {
+  const [index, setIndex] = useState(1);
+  const [draft, setDraft] = useState(saved);
+
+  function confirmDiscard() {
+    Alert.alert('Discard changes?', 'Your edits will be lost.', [
+      { text: 'Keep editing', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          setDraft(saved);
+          setIndex(0);
+        },
+      },
+    ]);
+  }
+
+  return (
+    <BottomSheet
+      index={index}
+      onIndexChange={setIndex}
+      detents={[0, '50%', '100%']}
+      onDismissAttempt={draft !== saved ? confirmDiscard : undefined}
+    >
+      <TextInput value={draft} onChangeText={setDraft} />
+    </BottomSheet>
+  );
+}
+```
+
+With unsaved edits, dragging below the lowest open detent meets resistance.
+A deliberate pull calls the handler once on release and the sheet springs
+back to its starting detent. A short, reversed or cancelled pull returns
+without a prompt. Choosing **Keep editing** requires no index change.
+Choosing **Discard** closes the sheet by setting its index to `0`.
+
+Omit the handler to restore normal drag dismissal. Programmatic index changes
+and navigation away from the screen remain under your control.

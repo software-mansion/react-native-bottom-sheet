@@ -239,6 +239,7 @@ public final class BottomSheetHostingView: UIView {
   var isPanning = false
   var lastReportedInvalidDetentMessage: String?
   var panStartingIndex: Int?
+  var dismissDrag: DismissDrag?
   var initialScrollViewStates: [ActiveScrollViewState] = []
   let scrollIndicatorFits = NSMapTable<UIScrollView, ScrollIndicatorFit>.weakToStrongObjects()
   /// The scroll views' indicator-drag recognizers the sheet listens to.
@@ -447,6 +448,7 @@ public final class BottomSheetHostingView: UIView {
     refreshDetentsFromLayout()
     let maxHeight = sheetContainerHeight
     lastAppliedMaxDetentHeight = maxHeight
+    cancelDismissDragOnResize()
     sheetContainer.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: maxHeight)
     sheetContainer.center = CGPoint(x: bounds.width / 2, y: bounds.height - maxHeight / 2)
 
@@ -776,6 +778,7 @@ public final class BottomSheetHostingView: UIView {
     isPanning = false
     panOverdrag = 0
     panStartingIndex = nil
+    dismissDrag = nil
     activeDragRange = nil
     activeDragDetentSpecs = nil
     initialScrollViewStates = []

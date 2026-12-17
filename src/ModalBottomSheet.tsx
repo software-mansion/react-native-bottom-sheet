@@ -11,7 +11,7 @@ import type { ModalDetent } from './bottomSheetUtils';
 /** Props for the modal bottom-sheet variant, presented through a portal by default. */
 export interface ModalBottomSheetProps extends Omit<
   BottomSheetProps,
-  'detents'
+  'detents' | 'onDismissAttempt'
 > {
   /**
    * Snap points for the sheet, as on `BottomSheet`. A detent object can also
