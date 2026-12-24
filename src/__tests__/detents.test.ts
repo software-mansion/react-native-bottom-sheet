@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 
-import { beforeAll, describe, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
 
 // Just enough of React Native for detent normalization and the web host's
 // placement, which only reach for these at call time.
@@ -12,16 +12,19 @@ mock.module('react-native', () => ({
   StyleSheet: { flatten: (style: unknown) => style },
 }));
 
+let CONTENT_HEIGHT_MARKER_NATIVE_ID: string;
 let normalizeDetents: typeof import('../bottomSheetUtils').normalizeDetents;
 let cardSpan: typeof import('../web/detents').cardSpan;
+let resolveDetentSpecs: typeof import('../web/detents').resolveDetentSpecs;
 let contentScale: typeof import('../web/detents').contentScale;
 let surfaceOverflow: typeof import('../web/detents').surfaceOverflow;
 let resolvePlacement: typeof import('../cardPlacement').resolvePlacement;
 let OVERDRAG_LIMIT: typeof import('../web/dom').OVERDRAG_LIMIT;
 
 beforeAll(async () => {
-  ({ normalizeDetents } = await import('../bottomSheetUtils'));
-  ({ cardSpan, contentScale, surfaceOverflow } =
+  ({ CONTENT_HEIGHT_MARKER_NATIVE_ID, normalizeDetents } =
+    await import('../bottomSheetUtils'));
+  ({ cardSpan, contentScale, resolveDetentSpecs, surfaceOverflow } =
     await import('../web/detents'));
   ({ resolvePlacement } = await import('../cardPlacement'));
   ({ OVERDRAG_LIMIT } = await import('../web/dom'));
@@ -247,5 +250,82 @@ describe('web placement', () => {
       (700 + OVERDRAG_LIMIT) / scale - 900,
       6
     );
+  });
+});
+
+describe('web detent order', () => {
+  class FakeElement {
+    id = '';
+    offsetTop = 0;
+    offsetParent: FakeElement | null = null;
+    children: FakeElement[] = [];
+  }
+  const original = (globalThis as { HTMLElement?: unknown }).HTMLElement;
+
+  beforeAll(() => {
+    (globalThis as { HTMLElement?: unknown }).HTMLElement = FakeElement;
+    (globalThis as { window?: unknown }).window = { devicePixelRatio: 1 };
+  });
+
+  afterAll(() => {
+    (globalThis as { HTMLElement?: unknown }).HTMLElement = original;
+  });
+
+  const resolve = (
+    contentHeight: number,
+    detents: Parameters<typeof normalizeDetents>[0]
+  ) => {
+    const wrapper = new FakeElement();
+    const marker = new FakeElement();
+    marker.id = CONTENT_HEIGHT_MARKER_NATIVE_ID;
+    marker.offsetTop = contentHeight;
+    marker.offsetParent = wrapper;
+    wrapper.children = [marker];
+    const errors: string[] = [];
+    const resolved = resolveDetentSpecs({
+      elements: {
+        host: { clientWidth: 400 },
+        content: { firstElementChild: wrapper },
+      } as never,
+      rawDetents: normalizeDetents(
+        detents,
+        0,
+        { maxWidth: 0, placementBias: 0.5 },
+        false,
+        false
+      ),
+      config: null,
+      hostHeight: 900,
+      statusBarOverlap: 0,
+      stackDrop: 0,
+      widestCardInsets: { insetLeft: 0, insetRight: 0 },
+      lastReportedError: null,
+      emit: (event) =>
+        event({
+          onError: (message: string) => errors.push(message),
+        } as never),
+    });
+    return { resolved, errors };
+  };
+
+  test('rests a short content detent at the detent before it', () => {
+    const { resolved, errors } = resolve(100, [
+      0,
+      { value: 156, insets: { bottom: 8 } },
+      { value: 'content', programmatic: true },
+      600,
+    ]);
+    expect(errors).toEqual([]);
+    expect(resolved!.map((detent) => detent.position)).toEqual([
+      0, 164, 164, 600,
+    ]);
+    expect(resolved![2]).toEqual({ ...resolved![1]!, programmatic: true });
+  });
+
+  test('still rejects fixed detents in descending order', () => {
+    const { resolved, errors } = resolve(100, [300, 'content', 200]);
+    expect(resolved).toBeNull();
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('detent at index 2');
   });
 });

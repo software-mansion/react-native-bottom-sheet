@@ -191,7 +191,7 @@ internal class Detents(
   private fun resolveDetentSpecs(): List<DetentSpec> {
     val maxHeight = state.height.toFloat()
     val measuredContentHeight = validContentHeight().takeIf { maxHeight > 0f && it.isFinite() }
-    var previousPosition: Float? = null
+    var previous: DetentSpec? = null
     return state.rawDetentSpecs.mapIndexed { index, spec ->
       val available = state.availableCardHeight(spec)
       val height =
@@ -203,15 +203,20 @@ internal class Detents(
               ?: unresolvedContentDetentHeight(index, maxHeight)
         }.coerceIn(0f, state.tallestCardHeight(spec))
       val position = if (height > 0f) height + spec.insets.bottom else 0f
-      previousPosition?.let {
-        if (position < it) {
-          throw IllegalArgumentException(
-            "Invalid bottom sheet detent at index $index: resolved position ${position / state.density} is lower than previous detent position ${it / state.density}. Detents must be passed in ascending order.",
-          )
-        }
-      }
-      previousPosition = position
-      DetentSpec(position = position, programmatic = spec.programmatic, insets = spec.insets)
+      val resolved =
+        previous
+          ?.takeIf { position < it.position }
+          ?.let {
+            if (spec.kind != DetentKind.CONTENT) {
+              throw IllegalArgumentException(
+                "Invalid bottom sheet detent at index $index: resolved position ${position / state.density} is lower than previous detent position ${it.position / state.density}. Detents must be passed in ascending order.",
+              )
+            }
+            it.copy(programmatic = spec.programmatic)
+          }
+          ?: DetentSpec(position = position, programmatic = spec.programmatic, insets = spec.insets)
+      previous = resolved
+      resolved
     }
   }
 
