@@ -256,6 +256,10 @@ export const resolveDetentSpecs = (
     const position = resolvedHeight > 0 ? resolvedHeight + spec.insetBottom : 0;
     const previous = resolved[resolved.length - 1];
     if (previous !== undefined && position < previous.position) {
+      if (spec.kind === 'content') {
+        resolved.push({ ...previous, programmatic: spec.programmatic });
+        continue;
+      }
       const message = `Invalid bottom sheet detent at index ${index}: resolved position ${position} is lower than previous detent position ${previous.position}. Detents must be passed in ascending order.`;
       if (host.lastReportedError !== message) {
         host.lastReportedError = message;

@@ -14,6 +14,7 @@ import com.facebook.react.internal.featureflags.ReactNativeFeatureFlagsForTests
 import com.facebook.react.uimanager.StateWrapper
 import java.time.Duration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -483,6 +484,37 @@ class BottomSheetHostViewContentRegionTest {
       assertEquals(2, listener.settles.last())
       assertEquals(600.0, listener.positions.last(), 0.5)
     }
+  }
+
+  @Test
+  fun `content detent shorter than the fixed detent before it rests at that detent`() {
+    withSheet(listOf(points(0.0), points(300.0), content())) { sheet ->
+      val listener = RecordingSheetListener()
+      sheet.listener = listener
+      val content = RegionContentView(sheet.context)
+      sheet.addSheetChild(content, 0)
+      content.markerTopPx = (100 * sheet.density).toInt()
+      content.applyFabricMeasure(WIDTH_PX, HEIGHT_PX, fillsRegion = false)
+      layout(sheet)
+
+      sheet.setIndex(2)
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+      assertEquals(2, listener.settles.last())
+      assertEquals(300.0, listener.positions.last(), 0.5)
+
+      content.moveMarker((500 * sheet.density).toInt())
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+      assertEquals(500.0, listener.positions.last(), 0.5)
+    }
+  }
+
+  @Test
+  fun `fixed detents in descending order around a short content detent are still rejected`() {
+    val error =
+      assertThrows(IllegalArgumentException::class.java) {
+        withSheet(listOf(points(300.0), content(), points(200.0))) {}
+      }
+    assertTrue(error.message!!.contains("detent at index 2"))
   }
 
   private fun publishedInset(sheet: BottomSheetHostView): Double {

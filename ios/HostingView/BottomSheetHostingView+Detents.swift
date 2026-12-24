@@ -172,6 +172,15 @@ extension BottomSheetHostingView {
       let resolvedHeight = min(max(0, height), tallestCardHeight(for: spec))
       let position = resolvedHeight > 0 ? resolvedHeight + spec.insets.bottom : 0
       if let previous = resolvedDetents.last, position < previous.position {
+        if spec.kind == .content {
+          resolvedDetents.append(
+            DetentSpec(
+              position: previous.position, programmatic: spec.programmatic,
+              insets: previous.insets
+            )
+          )
+          continue
+        }
         let message =
           "Invalid bottom sheet detent at index \(index): resolved position \(position) is lower than previous detent position \(previous.position). Detents must be passed in ascending order."
         if lastReportedInvalidDetentMessage != message {

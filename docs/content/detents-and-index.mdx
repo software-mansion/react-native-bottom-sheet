@@ -52,7 +52,10 @@ height to the available geometry.
 Pass detents in ascending order, from shortest to tallest. Detent forms can be
 mixed, but they must remain ordered by their resolved heights (plus their bottom
 [insets](#insets), if any) at every layout size your app supports. The library
-validates the resolved order during native layout.
+validates the resolved order during native layout. A `'content'` detent is the
+exception, since its height isn’t known until layout: if it would resolve below
+the detent before it, it rests where that detent does, with that detent’s
+insets, and keeps its own index.
 
 Sheet children are laid out in a flex container. For a full-height sheet, apply
 `flex: 1` to your content and use the `'content'` detent. `surface` is sized by
